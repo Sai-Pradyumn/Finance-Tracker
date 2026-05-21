@@ -8,12 +8,14 @@ dist/
 build/
 *.js.map
 
-# Environment files
+# Environment files — keep .env.example files committed (they're templates)
 .env
 .env.local
 .env.*.local
 server/.env
-**.env**
+
+# Uploads — user-generated files, not source code
+server/uploads/
 
 # Logs
 logs/

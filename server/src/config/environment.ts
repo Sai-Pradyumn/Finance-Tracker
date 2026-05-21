@@ -8,7 +8,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
-  CLIENT_URL: z.string().default('http://localhost:4200'),
+  CLIENT_URL: z.string().default('http://localhost:4200'),  // comma-separated for multiple origins
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().optional().transform(v => v ? Number(v) : undefined),
   SMTP_USER: z.string().optional(),

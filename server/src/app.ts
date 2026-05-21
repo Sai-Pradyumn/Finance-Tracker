@@ -13,8 +13,15 @@ import apiRoutes from './routes/index';
 const app = express();
 
 app.use(helmet());
+const allowedOrigins = env.CLIENT_URL.split(',').map(s => s.trim()).filter(Boolean);
 app.use(cors({
-  origin: env.CLIENT_URL,
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    }
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
