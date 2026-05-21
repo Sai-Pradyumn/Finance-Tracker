@@ -5,14 +5,14 @@ export class NetworthRepository {
   async findAllByUser(userId: string): Promise<INetworthEntry[]> {
     return NetworthEntryModel.find({ userId: new mongoose.Types.ObjectId(userId) })
       .sort({ type: 1, category: 1, createdAt: -1 })
-      .lean();
+      .lean() as unknown as INetworthEntry[];
   }
 
   async findById(id: string, userId: string): Promise<INetworthEntry | null> {
     return NetworthEntryModel.findOne({
       _id: new mongoose.Types.ObjectId(id),
       userId: new mongoose.Types.ObjectId(userId),
-    }).lean();
+    }).lean() as unknown as INetworthEntry | null;
   }
 
   async create(data: Partial<INetworthEntry>): Promise<INetworthEntry> {
@@ -25,7 +25,7 @@ export class NetworthRepository {
       { _id: new mongoose.Types.ObjectId(id), userId: new mongoose.Types.ObjectId(userId) },
       { $set: data },
       { new: true }
-    ).lean();
+    ).lean() as unknown as INetworthEntry | null;
   }
 
   async delete(id: string, userId: string): Promise<boolean> {

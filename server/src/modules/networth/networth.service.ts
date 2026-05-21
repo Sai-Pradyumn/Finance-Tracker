@@ -46,8 +46,9 @@ export class NetworthService {
       if (!assetsByCategory[e.category]) {
         assetsByCategory[e.category] = { label: ASSET_LABELS[e.category] ?? e.category, total: 0, entries: [] };
       }
-      assetsByCategory[e.category].total += e.value;
-      assetsByCategory[e.category].entries.push(e);
+      const assetGroup = assetsByCategory[e.category]!;
+      assetGroup.total += e.value;
+      assetGroup.entries.push(e);
     }
 
     const liabilitiesByCategory: NetworthSummary['liabilitiesByCategory'] = {};
@@ -55,8 +56,9 @@ export class NetworthService {
       if (!liabilitiesByCategory[e.category]) {
         liabilitiesByCategory[e.category] = { label: LIABILITY_LABELS[e.category] ?? e.category, total: 0, entries: [] };
       }
-      liabilitiesByCategory[e.category].total += e.value;
-      liabilitiesByCategory[e.category].entries.push(e);
+      const liabGroup = liabilitiesByCategory[e.category]!;
+      liabGroup.total += e.value;
+      liabGroup.entries.push(e);
     }
 
     return {

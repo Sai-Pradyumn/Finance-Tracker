@@ -28,7 +28,7 @@ function payoffDate(debt: IDebt): string {
   const months = monthsRemaining(debt);
   const d = new Date();
   d.setMonth(d.getMonth() + months);
-  return d.toISOString().split('T')[0];
+  return d.toISOString().split('T')[0]!;
 }
 
 export class DebtService {

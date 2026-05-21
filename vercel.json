@@ -1,7 +1,7 @@
 {
-  "buildCommand": "npm --prefix client run build:prod",
-  "outputDirectory": "client/dist/finance-tracker-client/browser",
-  "installCommand": "npm --prefix client install",
+  "buildCommand": "npm run build:prod",
+  "outputDirectory": "dist/finance-tracker-client/browser",
+  "installCommand": "npm install",
   "rewrites": [
     {
       "source": "/(.*)",

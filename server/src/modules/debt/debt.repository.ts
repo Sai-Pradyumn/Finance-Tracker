@@ -5,14 +5,14 @@ export class DebtRepository {
   async findAllByUser(userId: string): Promise<IDebt[]> {
     return DebtModel.find({ userId: new mongoose.Types.ObjectId(userId) })
       .sort({ status: 1, createdAt: -1 })
-      .lean();
+      .lean() as unknown as IDebt[];
   }
 
   async findById(id: string, userId: string): Promise<IDebt | null> {
     return DebtModel.findOne({
       _id: new mongoose.Types.ObjectId(id),
       userId: new mongoose.Types.ObjectId(userId),
-    }).lean();
+    }).lean() as unknown as IDebt | null;
   }
 
   async create(data: Partial<IDebt>): Promise<IDebt> {
@@ -24,7 +24,7 @@ export class DebtRepository {
       { _id: new mongoose.Types.ObjectId(id), userId: new mongoose.Types.ObjectId(userId) },
       { $set: data },
       { new: true }
-    ).lean();
+    ).lean() as unknown as IDebt | null;
   }
 
   async delete(id: string, userId: string): Promise<boolean> {
