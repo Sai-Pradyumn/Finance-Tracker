@@ -1,7 +1,7 @@
 {
-  "buildCommand": "npm run build:prod",
-  "outputDirectory": "dist/finance-tracker-client/browser",
-  "installCommand": "npm install",
+  "installCommand": "cd client && npm install",
+  "buildCommand": "cd client && npm run build:prod",
+  "outputDirectory": "client/dist/finance-tracker-client/browser",
   "rewrites": [
     {
       "source": "/(.*)",
