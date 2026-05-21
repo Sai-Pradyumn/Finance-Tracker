@@ -1,7 +1,7 @@
 services:
   - type: web
     name: finance-tracker-api
-    runtime: node
+    env: node
     plan: free
     rootDir: server
     buildCommand: npm install && npm run build
