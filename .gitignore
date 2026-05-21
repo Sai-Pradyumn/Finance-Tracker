@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Build outputs
+dist/
+*/dist/
+build/
+*.js.map
+
+# Environment files
+.env
+.env.local
+.env.*.local
+server/.env
+**.env**
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Angular
+.angular/
+
+# Docker
+.dockerignore
+
+# Coverage
+coverage/
+
+# md files - used for claude workflow
+architecture/
+.claude/

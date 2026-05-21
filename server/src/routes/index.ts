@@ -1,0 +1,44 @@
+import { Router } from 'express';
+import authRoutes from '../modules/auth/auth.routes';
+import userRoutes from '../modules/users/user.routes';
+import expenseRoutes from '../modules/expenses/expense.routes';
+import incomeRoutes from '../modules/income/income.routes';
+import budgetRoutes from '../modules/budgets/budget.routes';
+import goalRoutes from '../modules/goals/goal.routes';
+import subscriptionRoutes from '../modules/subscriptions/subscription.routes';
+import analyticsRoutes from '../modules/analytics/analytics.routes';
+import reportRoutes from '../modules/reports/report.routes';
+import notificationRoutes from '../modules/notifications/notification.routes';
+import transferRoutes from '../modules/transfers/transfer.routes';
+import networthRoutes from '../modules/networth/networth.routes';
+import debtRoutes from '../modules/debt/debt.routes';
+import trashRoutes from '../modules/trash/trash.routes';
+import noteRoutes from '../modules/notes/note.routes';
+import attachmentRoutes from '../modules/attachments/attachment.routes';
+import searchRoutes from '../modules/search/search.routes';
+import spendingRuleRoutes from '../modules/spending-rules/spending-rule.routes';
+import aiChatRoutes from '../modules/ai-chat/ai-chat.routes';
+
+const router = Router();
+
+router.use('/auth', authRoutes);
+router.use('/users', userRoutes);
+router.use('/expenses', expenseRoutes);
+router.use('/income', incomeRoutes);
+router.use('/budgets', budgetRoutes);
+router.use('/goals', goalRoutes);
+router.use('/subscriptions', subscriptionRoutes);
+router.use('/analytics', analyticsRoutes);
+router.use('/reports', reportRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/transfers', transferRoutes);
+router.use('/networth', networthRoutes);
+router.use('/debt', debtRoutes);
+router.use('/trash', trashRoutes);
+router.use('/notes', noteRoutes);
+router.use('/attachments', attachmentRoutes);
+router.use('/search', searchRoutes);
+router.use('/spending-rules', spendingRuleRoutes);
+router.use('/ai', aiChatRoutes);
+
+export default router;

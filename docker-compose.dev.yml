@@ -1,0 +1,49 @@
+version: '3.9'
+
+services:
+  mongodb:
+    image: mongo:7.0-jammy
+    container_name: finance-tracker-mongodb-dev
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: finance_tracker_dev
+    volumes:
+      - mongodb_dev_data:/data/db
+    networks:
+      - finance-dev-network
+
+  backend-dev:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.dev
+    container_name: finance-tracker-backend-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+      - "9229:9229"
+    environment:
+      - NODE_ENV=docker
+      - PORT=3000
+      - MONGO_URI=mongodb://mongodb:27017/finance_tracker_dev
+      - JWT_SECRET=dev-jwt-secret-key-minimum-32-characters-here
+      - JWT_REFRESH_SECRET=dev-refresh-secret-key-minimum-32-characters
+      - JWT_EXPIRES_IN=15m
+      - JWT_REFRESH_EXPIRES_IN=7d
+      - CLIENT_URL=http://localhost:4200
+    volumes:
+      - ./server/src:/app/src
+      - ./server/package.json:/app/package.json
+    depends_on:
+      - mongodb
+    networks:
+      - finance-dev-network
+
+networks:
+  finance-dev-network:
+    driver: bridge
+
+volumes:
+  mongodb_dev_data:
+    driver: local
