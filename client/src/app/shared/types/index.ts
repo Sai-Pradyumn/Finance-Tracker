@@ -3,6 +3,7 @@ export interface ApiSuccessResponse<T> {
   data: T;
   message?: string;
   pagination?: PaginationMeta;
+  summary?: ListSummary;
 }
 
 export interface ApiErrorResponse {
@@ -17,6 +18,22 @@ export interface PaginationMeta {
   page: number;
   limit: number;
   pages: number;
+}
+
+/** Full-set aggregate returned alongside paginated lists (sum across all pages). */
+export interface ListSummary {
+  sum: number;
+  count: number;
+  avg: number;
+  min: number;
+  max: number;
+}
+
+/** Result of a standard list query: the page of items + paging + full-set summary. */
+export interface ListResult<T> {
+  items: T[];
+  pagination: PaginationMeta;
+  summary: ListSummary;
 }
 
 export interface User {
@@ -53,6 +70,7 @@ export interface Expense {
   transactionDate: string;
   notes?: string;
   tags: string[];
+  attachments?: string[];
   isRecurring: boolean;
   recurringInterval?: RecurringInterval;
   countInTotals: boolean;

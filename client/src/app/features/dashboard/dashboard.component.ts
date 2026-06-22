@@ -4,20 +4,25 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgStyle, DecimalPipe } from '@angular/common';
+import { map } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 import { AuthService } from '../../core/services/auth.service';
 import { DashboardService } from './services/dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { ExpenseService } from '../expenses/services/expense.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { DateFormatPipe } from '../../shared/pipes/date-format.pipe';
 import {
-  DashboardAnalytics, RecentTransaction, BudgetUtilization, UpcomingSubscription,
+  DashboardAnalytics, Expense,
   formatCurrency, getCategoryById,
 } from '../../shared/types/index';
 import { NetworthService, NetworthSummary } from '../networth/networth.service';
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 Chart.register(...registerables);
 
@@ -595,7 +600,8 @@ Chart.register(...registerables);
           <div class="w-full max-w-[190px]"><canvas #categoryChart height="190"></canvas></div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-1 mt-4 w-full">
             @for (cat of analytics()?.topCategories?.slice(0, 6); track cat.categoryId) {
-              <div class="cat-row flex items-center gap-2">
+              <div class="cat-row flex items-center gap-2" style="cursor:pointer;"
+                   (click)="openCategoryDrill(cat.categoryId, cat.categoryName)" title="View transactions">
                 <div class="cat-dot" style="width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;"
                   [ngStyle]="{ background: getCategoryColor(cat.categoryId) }"></div>
                 <span style="font-size: 0.75rem; color: var(--color-text-secondary);
@@ -690,7 +696,8 @@ Chart.register(...registerables);
         <app-empty-state icon="🎯" title="No budgets set" description="Create budgets to track your spending" />
       } @else {
         @for (budget of analytics()?.budgetUtilization?.slice(0, 5); track budget.categoryId) {
-          <div class="budget-row" style="margin-bottom: 1.125rem;">
+          <div class="budget-row" style="margin-bottom: 1.125rem; cursor:pointer;"
+               (click)="openCategoryDrill(budget.categoryId, budget.categoryName)" title="View transactions">
             <div class="flex items-center justify-between" style="margin-bottom: 0.4rem;">
               <span style="font-size: 0.875rem; font-weight: 500; color: var(--color-text-secondary);
                            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
@@ -1026,6 +1033,8 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly toast            = inject(ToastService);
   readonly         themeService     = inject(ThemeService);
   private readonly networthService  = inject(NetworthService);
+  private readonly drill            = inject(DrillDownService);
+  private readonly expenseService   = inject(ExpenseService);
 
   readonly analytics          = signal<DashboardAnalytics | null>(null);
   readonly isLoading          = signal(true);
@@ -1122,6 +1131,67 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   getCategoryColor(id: string): string { return getCategoryById(id)?.color ?? '#6B7280'; }
   getCategoryIcon(id: string):  string { return getCategoryById(id)?.icon  ?? '📦'; }
 
+  // ── Drill-downs: every chart segment / row opens its underlying records ─────
+  private currentMonthRange(): { startDate: string; endDate: string } {
+    const n = new Date();
+    return {
+      startDate: new Date(n.getFullYear(), n.getMonth(), 1, 0, 0, 0, 0).toISOString(),
+      endDate: new Date(n.getFullYear(), n.getMonth() + 1, 0, 23, 59, 59, 999).toISOString(),
+    };
+  }
+
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id,
+    title: e.title,
+    amount: e.amount,
+    date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name,
+    glyph: getCategoryById(e.categoryId)?.icon ?? '📦',
+    tone: '#FF4757',
+  });
+
+  openCategoryDrill(categoryId: string, name: string): void {
+    const range = this.currentMonthRange();
+    this.drill.open({
+      title: `${name} · expenses`,
+      subtitle: this.currentMonth(),
+      tone: 'coral',
+      totalLabel: 'Total spent',
+      initialParams: { categoryId, ...range },
+      sorts: [
+        { value: 'transactionDate', label: 'Date' },
+        { value: 'amount', label: 'Amount' },
+      ],
+      defaultSort: 'amount',
+      hasPeriod: true,
+      fetch: params => this.expenseService.list(params).pipe(
+        map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary }))),
+      fullView: { route: '/expenses', queryParams: { categoryId } },
+      emptyText: 'No expenses in this category',
+    });
+  }
+
+  openMonthDrill(year: number, month: number): void {
+    const startDate = new Date(year, month - 1, 1, 0, 0, 0, 0).toISOString();
+    const endDate = new Date(year, month, 0, 23, 59, 59, 999).toISOString();
+    this.drill.open({
+      title: `${MONTH_NAMES[month - 1]} ${year} · expenses`,
+      tone: 'coral',
+      totalLabel: 'Total spent',
+      initialParams: { startDate, endDate },
+      sorts: [
+        { value: 'transactionDate', label: 'Date' },
+        { value: 'amount', label: 'Amount' },
+      ],
+      defaultSort: 'transactionDate',
+      hasPeriod: true,
+      fetch: params => this.expenseService.list(params).pipe(
+        map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary }))),
+      fullView: { route: '/expenses', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No expenses this month',
+    });
+  }
+
   readonly quickLinks = [
     { route: '/today',      icon: '📋', label: 'Today View' },
     { route: '/behavioral', icon: '🧠', label: 'Behavioral' },
@@ -1195,6 +1265,15 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
         responsive: true,
         cutout: '68%',
         animation: { animateRotate: true, duration: 900 },
+        onHover: (evt, els) => {
+          const target = evt.native?.target as HTMLElement | undefined;
+          if (target) target.style.cursor = els.length ? 'pointer' : 'default';
+        },
+        onClick: (_evt, els) => {
+          if (!els.length) return;
+          const cat = data.topCategories[els[0].index];
+          if (cat) this.openCategoryDrill(cat.categoryId, cat.categoryName);
+        },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -1212,13 +1291,12 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   private renderTrendsChart(data: DashboardAnalytics): void {
     const canvas = this.trendsChartRef?.nativeElement;
     if (!canvas) return;
-    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const trends = (data.monthlyTrends ?? []).slice(-6);
     this.trendsChartInstance?.destroy();
     this.trendsChartInstance = new Chart(canvas, {
       type: 'bar',
       data: {
-        labels: trends.map(t => monthNames[t.month - 1]),
+        labels: trends.map(t => MONTH_NAMES[t.month - 1]),
         datasets: [{
           label: 'Expenses',
           data: trends.map(t => t.total),
@@ -1233,6 +1311,15 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
       options: {
         responsive: true,
         animation: { duration: 900 },
+        onHover: (evt, els) => {
+          const target = evt.native?.target as HTMLElement | undefined;
+          if (target) target.style.cursor = els.length ? 'pointer' : 'default';
+        },
+        onClick: (_evt, els) => {
+          if (!els.length) return;
+          const t = trends[els[0].index];
+          if (t) this.openMonthDrill(t.year, t.month);
+        },
         scales: {
           y: {
             beginAtZero: true,

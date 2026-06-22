@@ -9,11 +9,11 @@ const incomeService = new IncomeService();
 
 export class IncomeController {
   list = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { incomes, pagination } = await incomeService.getIncomes(
+    const { incomes, pagination, summary } = await incomeService.getIncomes(
       req.user.userId,
       req.query as Record<string, string | undefined>
     );
-    sendSuccess(res, incomes, undefined, HTTP_STATUS.OK, pagination);
+    sendSuccess(res, incomes, undefined, HTTP_STATUS.OK, pagination, summary);
   });
 
   getById = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {

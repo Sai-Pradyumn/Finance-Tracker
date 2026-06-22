@@ -29,19 +29,20 @@ function buildPresets(): Preset[] {
   selector: 'app-date-range',
   standalone: true,
   styles: [`
+    :host { display: block; --dr-accent: #FF5C5C; }
     .dr-trigger {
       background: var(--color-surface);
-      border: 1.5px solid rgba(255,80,80,0.18);
+      border: 1.5px solid color-mix(in srgb, var(--dr-accent) 18%, transparent);
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    .dr-trigger:hover { border-color: rgba(255,80,80,0.35); }
+    .dr-trigger:hover { border-color: color-mix(in srgb, var(--dr-accent) 35%, transparent); }
     .dr-trigger.is-open {
-      border-color: #FF5C5C;
-      box-shadow: 0 0 0 3px rgba(255,92,92,0.12);
+      border-color: var(--dr-accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--dr-accent) 13%, transparent);
     }
   `],
   template: `
-    <div class="relative" [style.zIndex]="open ? 9999 : 'auto'">
+    <div class="relative" [style.zIndex]="open ? 9999 : 'auto'" [style.--dr-accent]="accent">
 
       <!-- ── Trigger button ── -->
       <button
@@ -66,7 +67,7 @@ function buildPresets(): Preset[] {
 
         @if (activePreset) {
           <span class="flex-shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold"
-            style="background: rgba(255,92,92,0.12); color: #FF5C5C;">
+            [style.background]="softAccent(14)" [style.color]="accent">
             {{ activePreset }}
           </span>
         }
@@ -96,10 +97,11 @@ function buildPresets(): Preset[] {
       <!-- ── Dropdown panel ── -->
       @if (open) {
         <div class="absolute left-0 mt-1 rounded-2xl overflow-hidden"
+          [style.borderColor]="softAccent(20)"
           style="top: 100%; min-width: 300px; width: 100%;
                  z-index: 9999;
                  background: var(--color-surface);
-                 border: 1px solid rgba(255,80,80,0.2);
+                 border-width: 1px; border-style: solid;
                  box-shadow: 0 16px 48px rgba(0,0,0,0.28), 0 4px 16px rgba(0,0,0,0.12);"
           (click)="$event.stopPropagation()">
 
@@ -109,10 +111,10 @@ function buildPresets(): Preset[] {
             @for (p of presets; track p.label) {
               <button type="button"
                 class="flex-shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap"
-                [style.background]="isPresetActive(p) ? '#FF5C5C' : 'var(--color-surface)'"
+                [style.background]="isPresetActive(p) ? accent : 'var(--color-surface)'"
                 [style.color]="isPresetActive(p) ? '#fff' : 'var(--color-text-secondary)'"
                 [style.border]="isPresetActive(p) ? 'none' : '1px solid var(--color-border)'"
-                [style.boxShadow]="isPresetActive(p) ? '0 2px 8px rgba(255,92,92,0.25)' : 'none'"
+                [style.boxShadow]="isPresetActive(p) ? '0 2px 8px ' + softAccent(28) : 'none'"
                 (click)="applyPreset(p)">
                 {{ p.label }}
               </button>
@@ -167,7 +169,7 @@ function buildPresets(): Preset[] {
                     [style.background]="dayCircleBg(cell)"
                     [style.color]="dayCircleColor(cell)"
                     [style.fontWeight]="isToday(cell.iso) ? '800' : '500'"
-                    [style.boxShadow]="isEdge(cell.iso) ? '0 2px 8px rgba(255,92,92,0.35)' : 'none'"
+                    [style.boxShadow]="isEdge(cell.iso) ? '0 2px 8px ' + softAccent(35) : 'none'"
                     (click)="selectDay(cell)"
                     (mouseenter)="hoverDate = cell.iso"
                     (mouseleave)="hoverDate = ''">
@@ -175,7 +177,8 @@ function buildPresets(): Preset[] {
                   </button>
                   @if (isToday(cell.iso) && !isEdge(cell.iso)) {
                     <span class="absolute rounded-full pointer-events-none"
-                      style="width: 4px; height: 4px; background: #FF5C5C; bottom: 4px;
+                      [style.background]="accent"
+                      style="width: 4px; height: 4px; bottom: 4px;
                              left: 50%; transform: translateX(-50%); z-index: 2;">
                     </span>
                   }
@@ -200,6 +203,7 @@ function buildPresets(): Preset[] {
 export class DateRangeComponent implements OnChanges {
   @Input() startDate = '';
   @Input() endDate   = '';
+  @Input() accent    = '#FF5C5C';
 
   @Output() startDateChange = new EventEmitter<string>();
   @Output() endDateChange   = new EventEmitter<string>();
@@ -306,7 +310,7 @@ export class DateRangeComponent implements OnChanges {
 
   rangeBandBg(cell: DayCell): string {
     if (!cell.iso || !this.inRange(cell.iso)) return 'transparent';
-    return 'rgba(255,92,92,0.1)';
+    return this.softAccent(10);
   }
 
   rangeBandRadius(cell: DayCell): string {
@@ -319,9 +323,14 @@ export class DateRangeComponent implements OnChanges {
   }
 
   dayCircleBg(cell: DayCell): string {
-    if (cell.iso === this.startDate || cell.iso === this.endDate) return '#FF5C5C';
-    if (cell.iso === this.hoverDate && !this.endDate && this.startDate) return 'rgba(255,92,92,0.18)';
+    if (cell.iso === this.startDate || cell.iso === this.endDate) return this.accent;
+    if (cell.iso === this.hoverDate && !this.endDate && this.startDate) return this.softAccent(18);
     return 'transparent';
+  }
+
+  /** accent at the given opacity %, theme-safe via color-mix */
+  softAccent(pct: number): string {
+    return `color-mix(in srgb, ${this.accent} ${pct}%, transparent)`;
   }
 
   dayCircleColor(cell: DayCell): string {

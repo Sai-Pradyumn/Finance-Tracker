@@ -1,45 +1,36 @@
 import { Types } from 'mongoose';
 import { ExpenseModel, IExpense } from './expense.model';
 import { CreateExpenseInput, UpdateExpenseInput } from './expense.validator';
-import { parsePaginationQuery, buildPaginationMeta, getSkipCount } from '../../utils/pagination.utils';
-import { escapeRegex } from '../../utils/regex.utils';
+import { buildPaginationMeta } from '../../utils/pagination.utils';
+import { buildListQuery, computeListSummary, ListConfig } from '../../utils/list-query.utils';
+
+const EXPENSE_LIST_CONFIG: ListConfig = {
+  dateField: 'transactionDate',
+  amountField: 'amount',
+  searchFields: ['title', 'notes', 'tags', 'categoryId', 'subCategoryId', 'paymentMethod'],
+  filters: [
+    { param: 'categoryId' },
+    { param: 'subCategoryId' },
+    { param: 'paymentMethod' },
+    { param: 'isRecurring', type: 'boolean' },
+    { param: 'tags', type: 'csv' },
+    { param: 'hasAttachments', field: 'attachments', type: 'arrayNonEmpty' },
+  ],
+  sortable: ['amount', 'transactionDate', 'createdAt', 'updatedAt', 'title', 'categoryId'],
+  defaultSort: 'transactionDate',
+};
 
 export class ExpenseRepository {
   async findAll(userId: string, query: Record<string, string | undefined>) {
-    const { page, limit, sortBy, sortOrder } = parsePaginationQuery(query);
-    const skip = getSkipCount(page, limit);
+    const { filter, sort, page, limit, skip } = buildListQuery(userId, query, EXPENSE_LIST_CONFIG);
 
-    const filter: Record<string, unknown> = {
-      userId: new Types.ObjectId(userId),
-      isDeleted: { $ne: true },
-    };
-
-    if (query['categoryId']) filter['categoryId'] = query['categoryId'];
-    if (query['paymentMethod']) filter['paymentMethod'] = query['paymentMethod'];
-    if (query['isRecurring'] !== undefined) filter['isRecurring'] = query['isRecurring'] === 'true';
-    if (query['search']) {
-      filter['title'] = { $regex: escapeRegex(query['search']), $options: 'i' };
-    }
-    if (query['tags']) {
-      filter['tags'] = { $in: query['tags'].split(',') };
-    }
-    if (query['startDate'] || query['endDate']) {
-      const dateFilter: Record<string, Date> = {};
-      if (query['startDate']) dateFilter['$gte'] = new Date(query['startDate']);
-      if (query['endDate']) dateFilter['$lte'] = new Date(query['endDate']);
-      filter['transactionDate'] = dateFilter;
-    }
-
-    const [expenses, total] = await Promise.all([
-      ExpenseModel.find(filter)
-        .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
+    const [expenses, total, summary] = await Promise.all([
+      ExpenseModel.find(filter).sort(sort).skip(skip).limit(limit).lean(),
       ExpenseModel.countDocuments(filter),
+      computeListSummary(ExpenseModel, filter, 'amount'),
     ]);
 
-    return { expenses, pagination: buildPaginationMeta(total, page, limit) };
+    return { expenses, pagination: buildPaginationMeta(total, page, limit), summary };
   }
 
   async findById(userId: string, expenseId: string): Promise<IExpense | null> {

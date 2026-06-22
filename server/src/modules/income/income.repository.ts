@@ -1,41 +1,32 @@
 import { Types } from 'mongoose';
 import { IncomeModel, IIncome } from './income.model';
 import { CreateIncomeInput, UpdateIncomeInput } from './income.validator';
-import { parsePaginationQuery, buildPaginationMeta, getSkipCount } from '../../utils/pagination.utils';
-import { escapeRegex } from '../../utils/regex.utils';
+import { buildPaginationMeta } from '../../utils/pagination.utils';
+import { buildListQuery, computeListSummary, ListConfig } from '../../utils/list-query.utils';
+
+const INCOME_LIST_CONFIG: ListConfig = {
+  dateField: 'transactionDate',
+  amountField: 'amount',
+  searchFields: ['title', 'notes', 'source'],
+  filters: [
+    { param: 'source' },
+    { param: 'isRecurring', type: 'boolean' },
+  ],
+  sortable: ['amount', 'transactionDate', 'createdAt', 'updatedAt', 'title', 'source'],
+  defaultSort: 'transactionDate',
+};
 
 export class IncomeRepository {
   async findAll(userId: string, query: Record<string, string | undefined>) {
-    const { page, limit, sortBy, sortOrder } = parsePaginationQuery(query);
-    const skip = getSkipCount(page, limit);
+    const { filter, sort, page, limit, skip } = buildListQuery(userId, query, INCOME_LIST_CONFIG);
 
-    const filter: Record<string, unknown> = {
-      userId: new Types.ObjectId(userId),
-      isDeleted: { $ne: true },
-    };
-
-    if (query['source']) filter['source'] = query['source'];
-    if (query['isRecurring'] !== undefined) filter['isRecurring'] = query['isRecurring'] === 'true';
-    if (query['search']) {
-      filter['title'] = { $regex: escapeRegex(query['search']), $options: 'i' };
-    }
-    if (query['startDate'] || query['endDate']) {
-      const dateFilter: Record<string, Date> = {};
-      if (query['startDate']) dateFilter['$gte'] = new Date(query['startDate']);
-      if (query['endDate']) dateFilter['$lte'] = new Date(query['endDate']);
-      filter['transactionDate'] = dateFilter;
-    }
-
-    const [incomes, total] = await Promise.all([
-      IncomeModel.find(filter)
-        .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
+    const [incomes, total, summary] = await Promise.all([
+      IncomeModel.find(filter).sort(sort).skip(skip).limit(limit).lean(),
       IncomeModel.countDocuments(filter),
+      computeListSummary(IncomeModel, filter, 'amount'),
     ]);
 
-    return { incomes, pagination: buildPaginationMeta(total, page, limit) };
+    return { incomes, pagination: buildPaginationMeta(total, page, limit), summary };
   }
 
   async findById(userId: string, incomeId: string): Promise<IIncome | null> {

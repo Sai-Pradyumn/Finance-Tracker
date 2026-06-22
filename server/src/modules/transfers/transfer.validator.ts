@@ -14,11 +14,14 @@ export const updateTransferSchema = createTransferSchema.partial();
 export const transferQuerySchema = z.object({
   page: z.string().optional(),
   limit: z.string().optional(),
+  sortBy: z.string().optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
   transferType: z.enum(['own_account', 'to_person', 'from_person']).optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   search: z.string().optional(),
+  minAmount: z.string().optional(),
+  maxAmount: z.string().optional(),
 });
 
 export type CreateTransferInput = z.infer<typeof createTransferSchema>;

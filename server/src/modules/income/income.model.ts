@@ -75,5 +75,7 @@ const incomeSchema = new Schema<IIncome>(
 
 incomeSchema.index({ userId: 1, transactionDate: -1 });
 incomeSchema.index({ userId: 1, source: 1 });
+incomeSchema.index({ userId: 1, amount: -1 });
+incomeSchema.index({ userId: 1, createdAt: -1 });
 
 export const IncomeModel = mongoose.model<IIncome>('Income', incomeSchema);

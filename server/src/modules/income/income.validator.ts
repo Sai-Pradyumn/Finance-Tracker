@@ -23,6 +23,8 @@ export const incomeQuerySchema = z.object({
   endDate: z.string().optional(),
   search: z.string().optional(),
   isRecurring: z.string().optional(),
+  minAmount: z.string().optional(),
+  maxAmount: z.string().optional(),
 });
 
 export type CreateIncomeInput = z.infer<typeof createIncomeSchema>;

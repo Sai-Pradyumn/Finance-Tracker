@@ -95,5 +95,7 @@ const expenseSchema = new Schema<IExpense>(
 
 expenseSchema.index({ userId: 1, transactionDate: -1 });
 expenseSchema.index({ userId: 1, categoryId: 1 });
+expenseSchema.index({ userId: 1, amount: -1 });
+expenseSchema.index({ userId: 1, createdAt: -1 });
 
 export const ExpenseModel = mongoose.model<IExpense>('Expense', expenseSchema);

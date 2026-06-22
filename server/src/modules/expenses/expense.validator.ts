@@ -23,12 +23,16 @@ export const expenseQuerySchema = z.object({
   sortBy: z.string().optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
   categoryId: z.string().optional(),
+  subCategoryId: z.string().optional(),
   paymentMethod: z.enum(['cash', 'credit_card', 'debit_card', 'upi', 'bank_transfer', 'other']).optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   search: z.string().optional(),
   isRecurring: z.string().optional(),
   tags: z.string().optional(),
+  minAmount: z.string().optional(),
+  maxAmount: z.string().optional(),
+  hasAttachments: z.string().optional(),
 });
 
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;

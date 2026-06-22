@@ -12,6 +12,15 @@ export interface ApiSuccessResponse<T> {
   data: T;
   message?: string;
   pagination?: PaginationMeta;
+  summary?: ListSummary;
+}
+
+export interface ListSummary {
+  sum: number;
+  count: number;
+  avg: number;
+  min: number;
+  max: number;
 }
 
 export interface ApiErrorResponse {

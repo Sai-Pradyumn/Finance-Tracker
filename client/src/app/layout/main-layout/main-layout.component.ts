@@ -8,14 +8,16 @@ import { AiChatComponent } from '../../shared/components/ai-chat/ai-chat.compone
 import { QuickNoteModalComponent } from '../../shared/components/quick-note/quick-note-modal.component';
 import { DocScannerComponent } from '../../shared/components/doc-scanner/doc-scanner.component';
 import { OfflineIndicatorComponent } from '../../shared/components/offline-indicator/offline-indicator.component';
+import { DrillDownHostComponent } from '../../shared/components/drill-down/drill-down-host.component';
 import { OfflineService } from '../../core/services/offline.service';
 
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, SidebarComponent, NavbarComponent, QuickCaptureComponent, FloatingOrbComponent, AiChatComponent, QuickNoteModalComponent, DocScannerComponent, OfflineIndicatorComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, SidebarComponent, NavbarComponent, QuickCaptureComponent, FloatingOrbComponent, AiChatComponent, QuickNoteModalComponent, DocScannerComponent, OfflineIndicatorComponent, DrillDownHostComponent],
   template: `
     <app-offline-indicator />
+    <app-drill-down-host />
     <div class="flex h-screen overflow-hidden" style="background: var(--color-bg)">
 
       <!-- Desktop sidebar (hidden on mobile) -->

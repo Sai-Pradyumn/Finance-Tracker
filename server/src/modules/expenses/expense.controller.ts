@@ -9,11 +9,11 @@ const expenseService = new ExpenseService();
 
 export class ExpenseController {
   list = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { expenses, pagination } = await expenseService.getExpenses(
+    const { expenses, pagination, summary } = await expenseService.getExpenses(
       req.user.userId,
       req.query as Record<string, string | undefined>
     );
-    sendSuccess(res, expenses, undefined, HTTP_STATUS.OK, pagination);
+    sendSuccess(res, expenses, undefined, HTTP_STATUS.OK, pagination, summary);
   });
 
   getById = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {

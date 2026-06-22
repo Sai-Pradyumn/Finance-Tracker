@@ -10,12 +10,13 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
     multi: true,
   }],
   styles: [`
+    :host { display: block; --si-accent: #FF5C5C; }
     .search-field {
       position: relative; z-index: 1;
       width: 100%;
       padding: 0.6875rem 1rem 0.6875rem 2.625rem;
       border-radius: 0.875rem;
-      border: 1.5px solid rgba(255, 80, 80, 0.18);
+      border: 1.5px solid color-mix(in srgb, var(--si-accent) 18%, transparent);
       background: var(--color-surface);
       color: var(--color-text-primary);
       font-size: 0.9375rem;
@@ -26,26 +27,23 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
     }
     .search-field:hover:not(:focus) {
-      border-color: rgba(255, 80, 80, 0.32);
+      border-color: color-mix(in srgb, var(--si-accent) 34%, transparent);
     }
     .search-field:focus {
-      border-color: #FF5C5C;
+      border-color: var(--si-accent);
       background: var(--color-surface);
-      box-shadow: 0 0 0 3px rgba(255, 92, 92, 0.12), 0 4px 20px rgba(255, 92, 92, 0.08);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--si-accent) 13%, transparent), 0 4px 20px color-mix(in srgb, var(--si-accent) 9%, transparent);
     }
   `],
   template: `
-    <div class="relative" style="position: relative;">
+    <div class="relative" style="position: relative;" [style.--si-accent]="accent">
 
       <!-- Ambient glow backdrop — appears on focus -->
       @if (isFocused()) {
         <div
           class="absolute inset-0 rounded-2xl pointer-events-none"
-          style="
-            background: radial-gradient(ellipse 80% 60% at 50% 100%, rgba(255,92,92,0.07) 0%, transparent 70%);
-            z-index: 0;
-            animation: fadeIn 0.2s ease;
-          "
+          style="z-index: 0; animation: fadeIn 0.2s ease;"
+          [style.background]="'radial-gradient(ellipse 80% 60% at 50% 100%, color-mix(in srgb, ' + accent + ' 8%, transparent) 0%, transparent 70%)'"
         ></div>
       }
 
@@ -53,8 +51,8 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       <div
         class="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-all duration-300"
         style="z-index: 2;"
-        [style.color]="isFocused() ? '#FF5C5C' : 'var(--color-text-muted)'"
-        [style.filter]="isFocused() ? 'drop-shadow(0 0 6px rgba(255,92,92,0.5))' : 'none'"
+        [style.color]="isFocused() ? accent : 'var(--color-text-muted)'"
+        [style.filter]="isFocused() ? 'drop-shadow(0 0 6px color-mix(in srgb, ' + accent + ' 50%, transparent))' : 'none'"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -107,6 +105,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 export class SearchInputComponent implements ControlValueAccessor, OnDestroy {
   @Input() placeholder = 'Search…';
   @Input() debounceMs = 400;
+  @Input() accent = '#FF5C5C';
   @Output() readonly searched = new EventEmitter<string>();
 
   readonly isFocused = signal(false);

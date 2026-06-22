@@ -9,11 +9,11 @@ const transferService = new TransferService();
 
 export class TransferController {
   list = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { transfers, pagination } = await transferService.getTransfers(
+    const { transfers, pagination, summary } = await transferService.getTransfers(
       req.user.userId,
       req.query as Record<string, string | undefined>
     );
-    sendSuccess(res, transfers, undefined, HTTP_STATUS.OK, pagination);
+    sendSuccess(res, transfers, undefined, HTTP_STATUS.OK, pagination, summary);
   });
 
   getById = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {

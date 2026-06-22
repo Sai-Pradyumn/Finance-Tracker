@@ -65,5 +65,8 @@ const transferSchema = new Schema<ITransfer>(
 );
 
 transferSchema.index({ userId: 1, transactionDate: -1 });
+transferSchema.index({ userId: 1, amount: -1 });
+transferSchema.index({ userId: 1, createdAt: -1 });
+transferSchema.index({ userId: 1, transferType: 1 });
 
 export const TransferModel = mongoose.model<ITransfer>('Transfer', transferSchema);

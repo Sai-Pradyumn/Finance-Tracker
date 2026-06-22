@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    testTimeout: 30000,
+    // First integration run downloads an in-memory MongoDB binary — allow time.
+    hookTimeout: 120000,
     // Required env so config/environment.ts passes validation when modules import it.
     env: {
       NODE_ENV: 'testing',
