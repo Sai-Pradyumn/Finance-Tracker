@@ -1,10 +1,14 @@
-import { Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../types/index';
 import { verifyAccessToken } from '../utils/jwt.utils';
 import { sendError } from '../utils/api-response';
 import { ERROR_CODES, HTTP_STATUS } from '../constants/index';
 
-export function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+// Accepts the standard Express Request signature so it can be mounted directly
+// as middleware (`router.use(authMiddleware)`) without a per-route wrapper.
+// The authenticated `req.user` is attached for downstream handlers.
+export function authMiddleware(reqRaw: Request, res: Response, next: NextFunction): void {
+  const req = reqRaw as AuthenticatedRequest;
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
     sendError(res, ERROR_CODES.UNAUTHORIZED, 'Authentication token required', HTTP_STATUS.UNAUTHORIZED);

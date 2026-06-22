@@ -43,7 +43,8 @@ const FOLDER_COLORS = ['#FF5C5C','#10b981','#8b5cf6','#f59e0b','#3b82f6','#ec489
             placeholder="Folder name…" maxlength="30" (keydown.enter)="createFolder()" />
           <div style="display:flex;gap:6px;">
             @for (c of folderColors; track c) {
-              <button class="bm-color-dot" [style.background]="c"
+              <button type="button" class="bm-color-dot" [style.background]="c"
+                [attr.aria-label]="'Use color ' + c"
                 [class.bm-color-dot--active]="newFolderColor === c"
                 (click)="newFolderColor = c"></button>
             }

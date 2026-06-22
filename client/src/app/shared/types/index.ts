@@ -33,7 +33,7 @@ export interface User {
 export interface AuthResponse {
   user: User;
   accessToken: string;
-  refreshToken: string;
+  // refreshToken is delivered as an httpOnly cookie, not in the JSON body.
 }
 
 export type PaymentMethod = 'cash' | 'credit_card' | 'debit_card' | 'upi' | 'bank_transfer' | 'other';

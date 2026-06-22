@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { NetworthRepository } from './networth.repository';
 import { INetworthEntry } from './networth.model';
 
@@ -72,7 +73,7 @@ export class NetworthService {
   }
 
   async createEntry(userId: string, data: Partial<INetworthEntry>): Promise<INetworthEntry> {
-    return repo.create({ ...data, userId: userId as any });
+    return repo.create({ ...data, userId: new Types.ObjectId(userId) });
   }
 
   async updateEntry(id: string, userId: string, data: Partial<INetworthEntry>): Promise<INetworthEntry | null> {

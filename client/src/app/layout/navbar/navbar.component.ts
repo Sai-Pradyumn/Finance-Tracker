@@ -712,7 +712,7 @@ export class NavbarComponent {
   onKeydown(e: KeyboardEvent): void {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
       e.preventDefault();
-      this.showSearch() ? this.closeSearch() : this.openSearch();
+      if (this.showSearch()) { this.closeSearch(); } else { this.openSearch(); }
     }
     if (e.key === 'Escape' && this.showSearch()) {
       this.closeSearch();

@@ -1,16 +1,11 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { NotificationController } from './notification.controller';
 import { authMiddleware } from '../../middleware/auth.middleware';
-import { AuthenticatedRequest } from '../../types/index';
 
 const router = Router();
 const notificationController = new NotificationController();
 
-function authMiddlewareWrapper(req: Request, res: Response, next: NextFunction): void {
-  authMiddleware(req as AuthenticatedRequest, res, next);
-}
-
-router.use(authMiddlewareWrapper);
+router.use(authMiddleware);
 
 router.get('/', notificationController.list);
 router.patch('/read-all', notificationController.markAllRead);

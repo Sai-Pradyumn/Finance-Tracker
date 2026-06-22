@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { ExpenseModel, IExpense } from './expense.model';
 import { CreateExpenseInput, UpdateExpenseInput } from './expense.validator';
 import { parsePaginationQuery, buildPaginationMeta, getSkipCount } from '../../utils/pagination.utils';
+import { escapeRegex } from '../../utils/regex.utils';
 
 export class ExpenseRepository {
   async findAll(userId: string, query: Record<string, string | undefined>) {
@@ -17,7 +18,7 @@ export class ExpenseRepository {
     if (query['paymentMethod']) filter['paymentMethod'] = query['paymentMethod'];
     if (query['isRecurring'] !== undefined) filter['isRecurring'] = query['isRecurring'] === 'true';
     if (query['search']) {
-      filter['title'] = { $regex: query['search'], $options: 'i' };
+      filter['title'] = { $regex: escapeRegex(query['search']), $options: 'i' };
     }
     if (query['tags']) {
       filter['tags'] = { $in: query['tags'].split(',') };

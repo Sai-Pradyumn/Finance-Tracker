@@ -1,18 +1,13 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { GoalController } from './goal.controller';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { validateBody } from '../../middleware/validate.middleware';
 import { createGoalSchema, updateGoalSchema, contributeSchema } from './goal.validator';
-import { AuthenticatedRequest } from '../../types/index';
 
 const router = Router();
 const goalController = new GoalController();
 
-function authMiddlewareWrapper(req: Request, res: Response, next: NextFunction): void {
-  authMiddleware(req as AuthenticatedRequest, res, next);
-}
-
-router.use(authMiddlewareWrapper);
+router.use(authMiddleware);
 
 router.get('/', goalController.list);
 router.post('/', validateBody(createGoalSchema), goalController.create);

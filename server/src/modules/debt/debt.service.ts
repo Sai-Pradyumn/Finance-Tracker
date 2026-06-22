@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { DebtRepository } from './debt.repository';
 import { IDebt } from './debt.model';
 
@@ -59,7 +60,7 @@ export class DebtService {
   }
 
   async create(userId: string, data: Partial<IDebt>): Promise<IDebt> {
-    return repo.create({ ...data, userId: userId as any });
+    return repo.create({ ...data, userId: new Types.ObjectId(userId) });
   }
 
   async update(id: string, userId: string, data: Partial<IDebt>): Promise<IDebt | null> {

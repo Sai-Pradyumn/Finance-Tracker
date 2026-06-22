@@ -33,7 +33,8 @@ export class AuthService {
   }
 
   login(credentials: LoginInput): Observable<AuthResponse> {
-    return this.http.post<ApiSuccessResponse<AuthResponse>>(`${this.baseUrl}/login`, credentials).pipe(
+    // withCredentials so the server can set the httpOnly refresh-token cookie.
+    return this.http.post<ApiSuccessResponse<AuthResponse>>(`${this.baseUrl}/login`, credentials, { withCredentials: true }).pipe(
       map(r => r.data),
       tap(auth => this.storeAuth(auth)),
       catchError(err => throwError(() => err))
@@ -41,7 +42,7 @@ export class AuthService {
   }
 
   register(data: RegisterInput): Observable<AuthResponse> {
-    return this.http.post<ApiSuccessResponse<AuthResponse>>(`${this.baseUrl}/register`, data).pipe(
+    return this.http.post<ApiSuccessResponse<AuthResponse>>(`${this.baseUrl}/register`, data, { withCredentials: true }).pipe(
       map(r => r.data),
       tap(auth => this.storeAuth(auth)),
       catchError(err => throwError(() => err))
@@ -49,21 +50,21 @@ export class AuthService {
   }
 
   logout(): void {
-    this.http.post(`${this.baseUrl}/logout`, {}).subscribe({ error: () => { /* silent */ } });
+    this.http.post(`${this.baseUrl}/logout`, {}, { withCredentials: true }).subscribe({ error: () => { /* silent */ } });
     this.clearAuth();
     void this.router.navigate(['/auth/login']);
   }
 
-  refreshToken(): Observable<{ accessToken: string; refreshToken: string }> {
-    const refreshToken = this.storage.get<string>('refreshToken');
-    return this.http.post<ApiSuccessResponse<{ accessToken: string; refreshToken: string }>>(
+  refreshToken(): Observable<{ accessToken: string }> {
+    // The refresh token rides in the httpOnly cookie; nothing to send in the body.
+    return this.http.post<ApiSuccessResponse<{ accessToken: string }>>(
       `${this.baseUrl}/refresh`,
-      { refreshToken }
+      {},
+      { withCredentials: true }
     ).pipe(
       map(r => r.data),
       tap(tokens => {
         this.storage.set('accessToken', tokens.accessToken);
-        this.storage.set('refreshToken', tokens.refreshToken);
       })
     );
   }
@@ -158,14 +159,13 @@ export class AuthService {
 
   private storeAuth(auth: AuthResponse): void {
     this.storage.set('accessToken', auth.accessToken);
-    this.storage.set('refreshToken', auth.refreshToken);
     this.storage.set('currentUser', auth.user);
     this.currentUser.set(auth.user);
   }
 
   private clearAuth(): void {
     this.storage.remove('accessToken');
-    this.storage.remove('refreshToken');
+    this.storage.remove('refreshToken'); // legacy cleanup for already-logged-in users
     this.storage.remove('currentUser');
     this.currentUser.set(null);
   }

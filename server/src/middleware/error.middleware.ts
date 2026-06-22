@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { sendError } from '../utils/api-response';
 import { ERROR_CODES, HTTP_STATUS } from '../constants/index';
@@ -30,6 +31,23 @@ export function errorMiddleware(
 
   if (error.name === 'CastError') {
     sendError(res, ERROR_CODES.NOT_FOUND, 'Resource not found', HTTP_STATUS.NOT_FOUND);
+    return;
+  }
+
+  if (error instanceof MulterError) {
+    const message = error.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : error.message;
+    sendError(res, ERROR_CODES.VALIDATION_ERROR, message, HTTP_STATUS.BAD_REQUEST);
+    return;
+  }
+
+  // body-parser payload-size rejection
+  if ((error as { type?: string }).type === 'entity.too.large') {
+    sendError(res, ERROR_CODES.VALIDATION_ERROR, 'Request body too large', 413);
+    return;
+  }
+
+  if (error.message.includes('not allowed by CORS')) {
+    sendError(res, ERROR_CODES.UNAUTHORIZED, 'Origin not allowed', 403);
     return;
   }
 

@@ -335,7 +335,7 @@ export class AiChatComponent implements AfterViewChecked {
       // Links
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" onclick="event.preventDefault();window.angularRouter&&window.angularRouter.navigateByUrl(\'$2\')">$1</a>')
       // Unordered list items
-      .replace(/^[•\-\*] (.+)$/gm, '<li>$1</li>')
+      .replace(/^[•*-] (.+)$/gm, '<li>$1</li>')
       .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
       // Numbered list
       .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')

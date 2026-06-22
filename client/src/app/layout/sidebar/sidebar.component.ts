@@ -291,7 +291,7 @@ import { GlobalSearchComponent } from '../../shared/components/global-search/glo
       </div>
 
       <!-- ══ Collapse Toggle ══ -->
-      <button class="ws-collapse-btn" (click)="toggle.emit()"
+      <button class="ws-collapse-btn" (click)="toggleCollapse.emit()"
         [title]="isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
@@ -752,7 +752,7 @@ export class SidebarComponent implements OnInit {
   readonly bookmarkSvc  = inject(BookmarkService);
 
   readonly isCollapsed = input<boolean>(false);
-  readonly toggle      = output<void>();
+  readonly toggleCollapse = output<void>();
 
   readonly hoveredRoute = signal<string | null>(null);
 

@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { TransferModel, ITransfer } from './transfer.model';
 import { CreateTransferInput, UpdateTransferInput } from './transfer.validator';
 import { parsePaginationQuery, buildPaginationMeta, getSkipCount } from '../../utils/pagination.utils';
+import { escapeRegex } from '../../utils/regex.utils';
 
 export class TransferRepository {
   async findAll(userId: string, query: Record<string, string | undefined>) {
@@ -15,10 +16,11 @@ export class TransferRepository {
 
     if (query['transferType']) filter['transferType'] = query['transferType'];
     if (query['search']) {
+      const search = escapeRegex(query['search']);
       filter['$or'] = [
-        { fromAccount: { $regex: query['search'], $options: 'i' } },
-        { toAccount: { $regex: query['search'], $options: 'i' } },
-        { notes: { $regex: query['search'], $options: 'i' } },
+        { fromAccount: { $regex: search, $options: 'i' } },
+        { toAccount: { $regex: search, $options: 'i' } },
+        { notes: { $regex: search, $options: 'i' } },
       ];
     }
     if (query['startDate'] || query['endDate']) {

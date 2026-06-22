@@ -8,6 +8,11 @@ import { BudgetService } from '../budgets/budget.service';
 import { SubscriptionService } from '../subscriptions/subscription.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { NoteRepository } from '../notes/note.repository';
+import { createExpenseSchema } from '../expenses/expense.validator';
+import { createIncomeSchema } from '../income/income.validator';
+import { createGoalSchema } from '../goals/goal.validator';
+import { EXPENSE_CATEGORIES } from '../../constants/categories';
+import { z } from 'zod';
 
 const expenseService      = new ExpenseService();
 const incomeService       = new IncomeService();
@@ -252,6 +257,21 @@ async function executeTool(name: string, input: Record<string, unknown>, userId:
 
 // ── Approved mutation executor ────────────────────────────────────────────────
 
+// Resolve a model-supplied category (id or display name) to a known category id.
+export function resolveCategoryId(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return 'other';
+  const byId = EXPENSE_CATEGORIES.find(c => c.id === raw.toLowerCase());
+  if (byId) return byId.id;
+  const byName = EXPENSE_CATEGORIES.find(c => c.name.toLowerCase() === raw.toLowerCase());
+  return byName ? byName.id : raw;
+}
+
+const deleteExpenseDataSchema = z.object({ expenseId: z.string().min(1) });
+
+// Mutation payloads originate from the LLM planner and are echoed back by the
+// client on approval — validate them against the same schemas as the regular
+// API routes before they touch a service.
 export async function executeApprovedMutation(
   userId: string,
   action: string,
@@ -259,19 +279,30 @@ export async function executeApprovedMutation(
 ): Promise<{ result: unknown; description: string }> {
   switch (action) {
     case 'create_expense': {
-      const result = await expenseService.createExpense(userId, data as Parameters<typeof expenseService.createExpense>[1]);
-      return { result, description: `Expense "${data['title']}" created successfully.` };
+      const input = createExpenseSchema.parse({
+        ...data,
+        categoryId: resolveCategoryId(data['categoryId'] ?? data['category']),
+      });
+      const result = await expenseService.createExpense(userId, input);
+      return { result, description: `Expense "${input.title}" created successfully.` };
     }
     case 'create_income': {
-      const result = await incomeService.createIncome(userId, data as Parameters<typeof incomeService.createIncome>[1]);
-      return { result, description: `Income "${data['title']}" recorded successfully.` };
+      const input = createIncomeSchema.parse(data);
+      const result = await incomeService.createIncome(userId, input);
+      return { result, description: `Income "${input.title}" recorded successfully.` };
     }
     case 'create_goal': {
-      const result = await goalService.createGoal(userId, data as Parameters<typeof goalService.createGoal>[1]);
-      return { result, description: `Goal "${data['name']}" created successfully.` };
+      const input = createGoalSchema.parse({
+        title: data['title'] ?? data['name'],
+        targetAmount: data['targetAmount'],
+        deadline: data['deadline'] ?? data['targetDate'],
+      });
+      const result = await goalService.createGoal(userId, input);
+      return { result, description: `Goal "${input.title}" created successfully.` };
     }
     case 'delete_expense': {
-      await expenseService.deleteExpense(userId, data['expenseId'] as string);
+      const { expenseId } = deleteExpenseDataSchema.parse(data);
+      await expenseService.deleteExpense(userId, expenseId);
       return { result: null, description: `Expense deleted successfully.` };
     }
     default:
@@ -366,7 +397,7 @@ Your ONLY job is to decide which tools to call to answer the user's question.
   while (iterations < MAX_ITERATIONS) {
     iterations++;
     const plannerResp = await client.messages.create({
-      model: 'claude-opus-4-5',
+      model: 'claude-opus-4-8',
       max_tokens: 1024,
       system: plannerSystem,
       tools: GET_TOOLS,
@@ -416,7 +447,7 @@ Your ONLY job is to decide which tools to call to answer the user's question.
   ];
 
   const synthResp = await client.messages.create({
-    model: 'claude-opus-4-5',
+    model: 'claude-opus-4-8',
     max_tokens: 2048,
     system: SYNTHESIZER_SYSTEM,
     messages: synthMessages,

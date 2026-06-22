@@ -228,7 +228,7 @@ async function decryptData(key: CryptoKey, encoded: string): Promise<string> {
                   <input [(ngModel)]="pinInput" type="password" maxlength="6" inputmode="numeric"
                     class="ft-input text-center tracking-[0.5em]"
                     style="font-size:1.5rem;font-family:'JetBrains Mono',monospace;"
-                    placeholder="••••••" (keydown.enter)="submitEnterPin()" autofocus />
+                    placeholder="••••••" (keydown.enter)="submitEnterPin()" />
                 </div>
                 @if (pinError()) {
                   <p class="text-xs mb-4 text-center" style="color:#FF5C5C;">{{ pinError() }}</p>
