@@ -1,5 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import { IncomeSource, RecurringInterval } from '../../types/index';
+import { RecurringInterval } from '../../types/index';
 
 export interface IIncome extends Document {
   userId: mongoose.Types.ObjectId;

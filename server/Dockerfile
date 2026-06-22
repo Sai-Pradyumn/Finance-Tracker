@@ -16,7 +16,7 @@ RUN npm ci --only=production && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 
-RUN mkdir -p logs && chown -R nodeuser:nodejs /app
+RUN mkdir -p logs uploads && chown -R nodeuser:nodejs /app
 USER nodeuser
 
 EXPOSE 3000

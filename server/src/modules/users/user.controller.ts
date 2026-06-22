@@ -10,12 +10,44 @@ import { z } from 'zod';
 
 const userRepository = new UserRepository();
 
+// Avatar accepts: built-in avatar ids, server-uploaded paths, or https URLs.
+// The strict /uploads/avatars/<name> shape (no slashes or dots in <name> beyond
+// the extension) also protects the unlink path below from traversal.
+const avatarValueSchema = z.string().max(300).refine(
+  v =>
+    v === '' ||
+    /^builtin:[a-z0-9_]+$/i.test(v) ||
+    /^\/uploads\/avatars\/[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?$/.test(v) ||
+    /^https:\/\/.+/i.test(v),
+  'Invalid avatar value'
+);
+
 const updateProfileSchema = z.object({
   name: z.string().min(2).max(100).trim().optional(),
-  avatar: z.string().url().optional().nullable(),
+  avatar: avatarValueSchema.optional().nullable(),
   currency: z.string().min(1).max(10).optional(),
   timezone: z.string().min(1).optional(),
 });
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .regex(/[A-Z]/, 'New password must contain at least one uppercase letter')
+    .regex(/[0-9]/, 'New password must contain at least one number'),
+});
+
+// Only delete files that resolve inside uploads/avatars — guards against a
+// crafted avatar value being used to unlink arbitrary files.
+function safeUnlinkAvatar(avatar: string): void {
+  if (!avatar.startsWith('/uploads/avatars/')) return;
+  const avatarsDir = path.join(process.cwd(), 'uploads', 'avatars');
+  const resolved = path.resolve(process.cwd(), '.' + avatar);
+  if (resolved.startsWith(avatarsDir + path.sep)) {
+    fs.unlink(resolved, () => { /* file may already be gone */ });
+  }
+}
 
 export class UserController {
   getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -62,17 +94,12 @@ export class UserController {
   });
 
   changePassword = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { currentPassword, newPassword } = req.body as { currentPassword?: string; newPassword?: string };
-
-    if (!currentPassword || !newPassword) {
-      sendError(res, ERROR_CODES.VALIDATION_ERROR, 'currentPassword and newPassword are required', HTTP_STATUS.BAD_REQUEST);
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendError(res, ERROR_CODES.VALIDATION_ERROR, 'Validation failed', HTTP_STATUS.BAD_REQUEST, parsed.error.errors);
       return;
     }
-
-    if (newPassword.length < 8) {
-      sendError(res, ERROR_CODES.VALIDATION_ERROR, 'New password must be at least 8 characters', HTTP_STATUS.BAD_REQUEST);
-      return;
-    }
+    const { currentPassword, newPassword } = parsed.data;
 
     const user = await userRepository.findByEmail(req.user.email);
     if (!user) {
@@ -87,6 +114,9 @@ export class UserController {
     }
 
     user.password = newPassword;
+    // Invalidate the stored refresh token so other sessions can't silently
+    // keep renewing access after a password change.
+    user.refreshToken = undefined;
     await user.save();
 
     sendSuccess(res, null, 'Password changed successfully');
@@ -106,10 +136,7 @@ export class UserController {
     }
 
     // Delete old avatar file if it was a local upload
-    if (user.avatar && user.avatar.startsWith('/uploads/')) {
-      const oldPath = path.join(process.cwd(), user.avatar);
-      fs.unlink(oldPath, () => { /* ignore error if file doesn't exist */ });
-    }
+    if (user.avatar) safeUnlinkAvatar(user.avatar);
 
     const avatarUrl = `/uploads/avatars/${file.filename}`;
     const updated = await userRepository.update(req.user.userId, { avatar: avatarUrl });
@@ -128,10 +155,7 @@ export class UserController {
       return;
     }
 
-    if (user.avatar && user.avatar.startsWith('/uploads/')) {
-      const filePath = path.join(process.cwd(), user.avatar);
-      fs.unlink(filePath, () => { /* ignore */ });
-    }
+    if (user.avatar) safeUnlinkAvatar(user.avatar);
 
     await userRepository.update(req.user.userId, { avatar: null });
     sendSuccess(res, null, 'Avatar removed');

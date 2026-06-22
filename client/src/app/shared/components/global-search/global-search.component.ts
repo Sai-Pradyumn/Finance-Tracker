@@ -302,7 +302,7 @@ export class GlobalSearchComponent {
   onKey(e: KeyboardEvent): void {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
       e.preventDefault();
-      this.isOpen() ? this.close() : this.open();
+      if (this.isOpen()) { this.close(); } else { this.open(); }
     }
     if (!this.isOpen()) return;
     if (e.key === 'Escape') { this.close(); return; }

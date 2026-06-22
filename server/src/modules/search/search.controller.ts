@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../../types/index';
 import { sendSuccess } from '../../utils/api-response';
 import { asyncHandler } from '../../utils/async-handler';
+import { escapeRegex } from '../../utils/regex.utils';
 import { ExpenseModel as Expense } from '../expenses/expense.model';
 import { IncomeModel as Income } from '../income/income.model';
 import { GoalModel as Goal }     from '../goals/goal.model';
@@ -17,7 +18,7 @@ export class SearchController {
 
     if (!q || q.length < 2) return sendSuccess(res, { results: [], total: 0 });
 
-    const regex = new RegExp(q, 'i');
+    const regex = new RegExp(escapeRegex(q), 'i');
     const base = { userId, isDeleted: { $ne: true } };
 
     const [expenses, incomes, goals, budgets] = await Promise.all([

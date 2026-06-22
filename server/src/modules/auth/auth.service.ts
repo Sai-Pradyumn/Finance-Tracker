@@ -4,6 +4,8 @@ import { IUser } from '../users/user.model';
 import { generateTokenPair, verifyRefreshToken } from '../../utils/jwt.utils';
 import { RegisterInput, LoginInput } from './auth.validator';
 import { logger } from '../../config/logger';
+import { env } from '../../config/environment';
+import { sendPasswordResetEmail, isEmailEnabled } from '../../utils/mailer.utils';
 
 const userRepository = new UserRepository();
 
@@ -107,8 +109,20 @@ export class AuthService {
       passwordResetExpires: expires,
     });
 
-    // In production, send email with resetToken
-    logger.info(`Password reset token generated for user ${email}: ${resetToken}`);
+    // Build the reset link against the first configured client origin.
+    const clientOrigin = env.CLIENT_URL.split(',').map(s => s.trim()).filter(Boolean)[0]
+      ?? 'http://localhost:4200';
+    const resetUrl = `${clientOrigin}/auth/reset-password?token=${resetToken}`;
+
+    if (isEmailEnabled()) {
+      await sendPasswordResetEmail(user.email, resetUrl);
+      logger.info(`Password reset email dispatched for ${email}`);
+    } else if (env.NODE_ENV !== 'production') {
+      // Dev fallback when SMTP isn't configured — never log the token in prod.
+      logger.info(`[dev only] Password reset link for ${email}: ${resetUrl}`);
+    } else {
+      logger.warn(`Password reset requested for ${email} but email delivery is not configured`);
+    }
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {

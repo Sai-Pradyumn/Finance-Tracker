@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { IncomeModel, IIncome } from './income.model';
 import { CreateIncomeInput, UpdateIncomeInput } from './income.validator';
 import { parsePaginationQuery, buildPaginationMeta, getSkipCount } from '../../utils/pagination.utils';
+import { escapeRegex } from '../../utils/regex.utils';
 
 export class IncomeRepository {
   async findAll(userId: string, query: Record<string, string | undefined>) {
@@ -16,7 +17,7 @@ export class IncomeRepository {
     if (query['source']) filter['source'] = query['source'];
     if (query['isRecurring'] !== undefined) filter['isRecurring'] = query['isRecurring'] === 'true';
     if (query['search']) {
-      filter['title'] = { $regex: query['search'], $options: 'i' };
+      filter['title'] = { $regex: escapeRegex(query['search']), $options: 'i' };
     }
     if (query['startDate'] || query['endDate']) {
       const dateFilter: Record<string, Date> = {};

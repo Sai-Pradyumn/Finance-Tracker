@@ -22,7 +22,7 @@ import { OfflineService } from '../../core/services/offline.service';
       <div class="hidden lg:flex h-full">
         <app-sidebar
           [isCollapsed]="sidebarCollapsed()"
-          (toggle)="toggleSidebar()"
+          (toggleCollapse)="toggleSidebar()"
         />
       </div>
 
@@ -41,7 +41,7 @@ import { OfflineService } from '../../core/services/offline.service';
         >
           <app-sidebar
             [isCollapsed]="false"
-            (toggle)="mobileSidebarOpen.set(false)"
+            (toggleCollapse)="mobileSidebarOpen.set(false)"
           />
         </div>
       }
