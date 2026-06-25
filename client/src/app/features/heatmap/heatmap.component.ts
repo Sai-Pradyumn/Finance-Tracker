@@ -1,11 +1,15 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { NgClass, DecimalPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Observable, of } from 'rxjs';
 import { ExpenseService } from '../expenses/services/expense.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { Expense, EXPENSE_CATEGORIES } from '../../shared/types/index';
+import { Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 interface DayCell {
   date: string;
@@ -131,10 +135,15 @@ const CATEGORY_FILTERS = [
                   style="color: var(--color-text-muted);">{{ month.label }}</div>
                 @for (cell of month.days; track cell.date) {
                   <div
-                    class="rounded-sm cursor-pointer transition-all duration-150 hover:scale-125 flex-shrink-0 relative group"
+                    class="rounded-sm transition-all duration-150 hover:scale-125 flex-shrink-0 relative group"
+                    [class.cursor-pointer]="cell.amount > 0"
                     style="width: 13px; height: 13px; min-width: 13px;"
                     [style.background]="cellBackground(cell)"
                     [style.border]="cell.isToday ? '1.5px solid #FF5C5C' : 'none'"
+                    [attr.role]="cell.amount > 0 ? 'button' : null"
+                    [attr.tabindex]="cell.amount > 0 ? 0 : null"
+                    (click)="openDay(cell)"
+                    (keydown.enter)="openDay(cell)"
                     [title]="cell.amount > 0 ? (cell.display + ': ' + fmtTip(cell.amount) + ' (' + cell.count + ' txn)') : cell.display + ': No spending'">
                   </div>
                 }
@@ -166,8 +175,12 @@ const CATEGORY_FILTERS = [
 
           <div class="flex items-end gap-1.5 h-24">
             @for (mb of monthBars(); track mb.label) {
-              <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                <div class="w-full rounded-t-sm transition-all duration-700 relative group"
+              <button type="button" class="flex-1 flex flex-col items-center gap-1 min-w-0 group"
+                [class.cursor-pointer]="mb.total > 0"
+                [style.cursor]="mb.total > 0 ? 'pointer' : 'default'"
+                [title]="mb.label + ' ' + mb.year + ': ' + fmtTip(mb.total)"
+                (click)="openMonth(mb.year, mb.month, mb.label)">
+                <div class="w-full rounded-t-sm transition-all duration-700 relative group-hover:brightness-110"
                   [style.height]="mb.heightPct + '%'"
                   [style.background]="mb.isCurrentMonth ? '#FF5C5C' : 'linear-gradient(180deg, #FF5C5C80, #FF5C5C30)'"
                   style="min-height: 4px; max-height: 100%;">
@@ -175,7 +188,7 @@ const CATEGORY_FILTERS = [
                 <div class="text-[9px] font-semibold truncate w-full text-center" style="color: var(--color-text-muted);">
                   {{ mb.label }}
                 </div>
-              </div>
+              </button>
             }
           </div>
         </div>
@@ -186,6 +199,7 @@ const CATEGORY_FILTERS = [
 })
 export class HeatmapComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
 
   isLoading = signal(true);
   private expenses = signal<Expense[]>([]);
@@ -219,6 +233,58 @@ export class HeatmapComponent implements OnInit {
 
   fmtTip(n: number): string {
     return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+
+  // ── Drill-down: a day cell / month bar → exactly its transactions ────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name,
+    glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  openDay(cell: DayCell): void {
+    if (cell.amount <= 0) return;
+    const rows = this.filteredExpenses()
+      .filter(e => e.transactionDate.split('T')[0] === cell.date)
+      .map(this.expenseRow);
+    const label = this.activeFilter() === 'all' ? '' : ` · ${CATEGORY_FILTERS.find(f => f.id === this.activeFilter())?.label}`;
+    this.drill.open({
+      title: `${cell.display} · spending`,
+      subtitle: `${cell.count} transaction${cell.count !== 1 ? 's' : ''}${label}`,
+      tone: 'coral',
+      totalLabel: 'Spent that day',
+      hasPeriod: false,
+      sorts: DRILL_SORTS,
+      defaultSort: 'amount',
+      fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses', queryParams: { period: 'custom', from: cell.date, to: cell.date } },
+      emptyText: 'No spending on this day',
+    });
+  }
+
+  openMonth(year: number, month: number, label: string): void {
+    const rows = this.filteredExpenses().filter(e => {
+      const d = new Date(e.transactionDate);
+      return d.getFullYear() === year && d.getMonth() === month;
+    }).map(this.expenseRow);
+    if (!rows.length) return;
+    const startDate = new Date(year, month, 1).toISOString();
+    const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999).toISOString();
+    this.drill.open({
+      title: `${label} ${year} · spending`,
+      tone: 'coral',
+      totalLabel: 'Total spent',
+      hasPeriod: false,
+      sorts: DRILL_SORTS,
+      defaultSort: 'date',
+      fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No spending this month',
+    });
   }
 
   private filteredExpenses = computed(() => {
@@ -340,6 +406,8 @@ export class HeatmapComponent implements OnInit {
     const blocks = this.monthBlocks();
     const totals = blocks.map(b => ({
       label: b.label,
+      year: b.year,
+      month: b.month,
       total: b.days.reduce((s, d) => s + d.amount, 0),
       isCurrentMonth: b.month === new Date().getMonth() && b.year === new Date().getFullYear(),
     }));

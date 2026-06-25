@@ -10,9 +10,11 @@ export interface IUser extends Document {
   timezone: string;
   isEmailVerified: boolean;
   emailVerificationToken?: string;
+  emailVerificationExpires?: Date;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
   refreshToken?: string;
+  onboardingCompletedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -57,6 +59,10 @@ const userSchema = new Schema<IUser>(
       type: String,
       select: false,
     },
+    emailVerificationExpires: {
+      type: Date,
+      select: false,
+    },
     passwordResetToken: {
       type: String,
       select: false,
@@ -67,6 +73,9 @@ const userSchema = new Schema<IUser>(
     refreshToken: {
       type: String,
       select: false,
+    },
+    onboardingCompletedAt: {
+      type: Date,
     },
   },
   {

@@ -1,16 +1,19 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { StorageModeService } from './storage-mode.service';
-import { environment } from '../../../environments/environment';
+import { StorageSyncService } from './storage-sync.service';
+
+/** how often, while online with a backlog, we re-attempt items waiting out their backoff */
+const RETRY_TICK_MS = 20_000;
 
 @Injectable({ providedIn: 'root' })
 export class OfflineService {
-  private readonly http = inject(HttpClient);
   private readonly storageMode = inject(StorageModeService);
+  private readonly sync = inject(StorageSyncService);
 
   readonly isOnline = signal(navigator.onLine);
   readonly swRegistered = signal(false);
   readonly swUpdateAvailable = signal(false);
+  private retryTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly statusLabel = computed(() => {
     if (!this.isOnline()) return 'Offline';
@@ -26,6 +29,7 @@ export class OfflineService {
   });
 
   init(): void {
+    if (this.retryTimer) return; // guard against duplicate listeners/timers on re-mount
     window.addEventListener('online',  () => { this.isOnline.set(true);  this.flushQueue(); });
     window.addEventListener('offline', () => this.isOnline.set(false));
     this.registerServiceWorker();
@@ -34,6 +38,13 @@ export class OfflineService {
     navigator.serviceWorker?.addEventListener('message', (e) => {
       if (e.data?.type === 'SW_SYNC_REQUESTED') this.flushQueue();
     });
+
+    /* Drain anything left over from a previous session, then keep nudging the
+       queue so items waiting out their backoff get retried automatically. */
+    this.flushQueue();
+    this.retryTimer = setInterval(() => {
+      if (this.isOnline() && this.storageMode.pendingCount() > 0) this.flushQueue();
+    }, RETRY_TICK_MS);
   }
 
   private async registerServiceWorker(): Promise<void> {
@@ -62,37 +73,9 @@ export class OfflineService {
     }
   }
 
+  /** Delegate to the single, robust flush engine (id-remap, backoff, dead-letter). */
   flushQueue(): void {
-    const queue = this.storageMode.syncQueue();
-    if (!queue.length || !this.isOnline()) return;
-
-    this.storageMode.isSyncing.set(true);
-    let completed = 0;
-    const total = queue.length;
-
-    for (const item of queue) {
-      const url = `${environment.apiUrl}/${item.entityType}`;
-      let req$;
-      if (item.action === 'create') req$ = this.http.post(url, item.payload);
-      else if (item.action === 'update') req$ = this.http.patch(`${url}/${item.id}`, item.payload);
-      else req$ = this.http.delete(`${url}/${item.id}`);
-
-      req$.subscribe({
-        next: () => {
-          this.storageMode.dequeue(item.id);
-          completed++;
-          if (completed === total) {
-            this.storageMode.isSyncing.set(false);
-            this.storageMode.markSynced();
-          }
-        },
-        error: () => {
-          this.storageMode.incrementRetry(item.id);
-          completed++;
-          if (completed === total) this.storageMode.isSyncing.set(false);
-        },
-      });
-    }
+    void this.sync.flushQueue();
   }
 
   reloadForUpdate(): void {

@@ -77,6 +77,20 @@ export class AuthService {
     return this.http.post<ApiSuccessResponse<void>>(`${this.baseUrl}/reset-password`, { token, password }).pipe(map(() => undefined));
   }
 
+  verifyEmail(token: string): Observable<void> {
+    return this.http.post<ApiSuccessResponse<void>>(`${this.baseUrl}/verify-email`, { token }).pipe(
+      map(() => undefined),
+      tap(() => {
+        const u = this.currentUser();
+        if (u) this.updateCurrentUser({ ...u, isEmailVerified: true });
+      })
+    );
+  }
+
+  resendVerification(email: string): Observable<void> {
+    return this.http.post<ApiSuccessResponse<void>>(`${this.baseUrl}/resend-verification`, { email }).pipe(map(() => undefined));
+  }
+
   updateProfile(data: Partial<User>): Observable<User> {
     return this.http.patch<ApiSuccessResponse<User>>(`${environment.apiUrl}/users/profile`, data).pipe(
       map(r => r.data),

@@ -7,8 +7,8 @@ import { UpcomingSubscription } from '../../types/index';
 const subscriptionRepository = new SubscriptionRepository();
 
 export class SubscriptionService {
-  async getSubscriptions(userId: string, includeInactive = false): Promise<ISubscription[]> {
-    return subscriptionRepository.findAll(userId, includeInactive);
+  async getSubscriptions(userId: string, query: Record<string, string | undefined>) {
+    return subscriptionRepository.findAll(userId, query);
   }
 
   async getById(userId: string, subscriptionId: string): Promise<ISubscription> {
@@ -36,7 +36,7 @@ export class SubscriptionService {
   }
 
   async delete(userId: string, subscriptionId: string): Promise<void> {
-    const subscription = await subscriptionRepository.delete(userId, subscriptionId);
+    const subscription = await subscriptionRepository.softDelete(userId, subscriptionId);
     if (!subscription) {
       const error = new Error('Subscription not found');
       error.name = 'NotFoundError';

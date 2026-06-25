@@ -141,6 +141,17 @@ export interface Goal {
   updatedAt: string;
 }
 
+export interface GoalContribution {
+  _id: string;
+  userId: string;
+  goalId: string;
+  amount: number;
+  note?: string;
+  date: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Subscription {
   _id: string;
   userId: string;

@@ -3,39 +3,19 @@ import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-
-interface Person {
-  id: string;
-  name: string;
-  color: string;
-}
-
-interface SplitEntry {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
-  splitWith: string[];
-  date: string;
-  settled: boolean;
-}
-
-interface SplitData {
-  people: Person[];
-  entries: SplitEntry[];
-}
+import { SplitService, SplitPerson as Person, SplitEntry } from './split.service';
+import { TransferService } from '../transfers/services/transfer.service';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 
 const PERSON_COLORS = [
   '#FF5C5C', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
   '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9',
 ];
 
-const LS_KEY = 'ft_split';
-
 @Component({
   selector: 'app-split',
   standalone: true,
-  imports: [FormsModule, DatePipe, CurrencyFormatPipe],
+  imports: [FormsModule, DatePipe, CurrencyFormatPipe, TooltipDirective],
   styles: [`
     /* ── Banner ──────────────────────────────────────────────── */
     .sp-banner-wrap { position: relative; border-radius: 1.5rem; z-index: 2; }
@@ -547,9 +527,14 @@ const LS_KEY = 'ft_split';
                     <p style="font-size: 0.72rem; color: var(--color-text-muted);">to clear all debts</p>
                   </div>
                 </div>
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 1rem; font-weight: 700; color: #EC4899;">
-                  {{ s.amount | currencyFormat }}
-                </span>
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 1rem; font-weight: 700; color: #EC4899;">
+                    {{ s.amount | currencyFormat }}
+                  </span>
+                  <button class="sp-settle-action-btn" [disabled]="recordingSettlement() !== null" (click)="recordSettlement(s)" ftTip="Log this payment as a transfer">
+                    @if (recordingSettlement() === s.from + s.to) { Logging… } @else { Record }
+                  </button>
+                </div>
               </div>
             }
           </div>
@@ -628,9 +613,12 @@ const LS_KEY = 'ft_split';
 })
 export class SplitComponent implements OnInit {
   private readonly toast = inject(ToastService);
+  private readonly splitService = inject(SplitService);
+  private readonly transferService = inject(TransferService);
 
   people = signal<Person[]>([]);
   entries = signal<SplitEntry[]>([]);
+  recordingSettlement = signal<string | null>(null);
 
   showAddPerson = false;
   showAddEntry = false;
@@ -717,18 +705,41 @@ export class SplitComponent implements OnInit {
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const data: SplitData = JSON.parse(raw);
+    this.splitService.getState().subscribe({
+      next: data => {
         this.people.set(data.people ?? []);
         this.entries.set(data.entries ?? []);
-      }
-    } catch {}
+      },
+      error: () => this.toast.error('Failed to load your splits'),
+    });
   }
 
   private save(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify({ people: this.people(), entries: this.entries() }));
+    this.splitService.saveState({ people: this.people(), entries: this.entries() })
+      .subscribe({ error: () => this.toast.error('Could not save. Please try again.') });
+  }
+
+  /** Record a settlement suggestion (A → B) as a person-to-person Transfer. */
+  recordSettlement(s: { from: string; to: string; amount: number }): void {
+    const key = s.from + s.to;
+    if (this.recordingSettlement()) return;
+    this.recordingSettlement.set(key);
+    const fromName = this.getPersonName(s.from);
+    const toName = this.getPersonName(s.to);
+    this.transferService.createTransfer({
+      amount: s.amount,
+      fromAccount: fromName,
+      toAccount: toName,
+      transferType: 'to_person',
+      transactionDate: new Date().toISOString(),
+      notes: `Split settle-up: ${fromName} → ${toName}`,
+    }).subscribe({
+      next: () => {
+        this.recordingSettlement.set(null);
+        this.toast.success(`Logged ${fromName} → ${toName} as a transfer`);
+      },
+      error: () => { this.recordingSettlement.set(null); this.toast.error('Could not log the transfer'); },
+    });
   }
 
   addPerson(): void {

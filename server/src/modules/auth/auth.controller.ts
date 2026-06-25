@@ -127,6 +127,26 @@ export class AuthController {
     }
   });
 
+  verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const { token } = req.body as { token: string };
+    try {
+      await authService.verifyEmail(token);
+      sendSuccess(res, null, 'Email verified successfully');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ValidationError') {
+        sendError(res, ERROR_CODES.VALIDATION_ERROR, error.message, HTTP_STATUS.BAD_REQUEST);
+        return;
+      }
+      throw error;
+    }
+  });
+
+  resendVerification = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const { email } = req.body as { email: string };
+    await authService.resendVerification(email);
+    sendSuccess(res, null, 'If your account needs verification, a new link has been sent');
+  });
+
   getMe = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const user = await userRepository.findById(req.user.userId);
     if (!user) {

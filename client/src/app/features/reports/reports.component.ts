@@ -1,8 +1,12 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass, NgStyle, DecimalPipe } from '@angular/common';
+import { map } from 'rxjs';
 import { ReportService, MonthlyReport } from './services/report.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { IncomeService } from '../income/services/income.service';
 import { jsPDF } from 'jspdf';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -10,12 +14,22 @@ import { MonthYearPickerComponent } from '../../shared/components/month-year-pic
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { localIsoDate } from '../../shared/utils/date.utils';
-import { getCategoryById } from '../../shared/types/index';
+import { Expense, Income, getCategoryById } from '../../shared/types/index';
+
+const RPT_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 @Component({
   selector: 'app-reports',
   standalone: true,
   imports: [FormsModule, NgClass, NgStyle, DecimalPipe, SkeletonComponent, EmptyStateComponent, MonthYearPickerComponent, CurrencyFormatPipe, ProgressBarComponent],
+  styles: [`
+    .rpt-stat { cursor: pointer; transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s ease, border-color 0.2s ease; }
+    .rpt-stat:hover { transform: translateY(-3px); box-shadow: 0 12px 32px rgba(0,0,0,0.12); }
+    .rpt-stat:focus-visible { outline: 2px solid #6366F1; outline-offset: 2px; }
+    .rpt-cat-row { cursor: pointer; border-radius: 0.625rem; padding: 0.3rem; margin: -0.3rem; transition: background 0.15s ease; }
+    .rpt-cat-row:hover { background: var(--color-bg-secondary); }
+    .rpt-cat-row:focus-visible { outline: 2px solid #6366F1; outline-offset: 2px; }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -99,7 +113,8 @@ import { getCategoryById } from '../../shared/types/index';
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
           <!-- Total Income -->
-          <div class="ft-card" style="display:flex;flex-direction:column;gap:0.5rem;">
+          <div class="ft-card rpt-stat" role="button" tabindex="0" style="display:flex;flex-direction:column;gap:0.5rem;"
+            (click)="openIncomeDrill()" (keydown.enter)="openIncomeDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: rgba(22,163,74,0.1);">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -118,7 +133,8 @@ import { getCategoryById } from '../../shared/types/index';
           </div>
 
           <!-- Total Expenses -->
-          <div class="ft-card" style="display:flex;flex-direction:column;gap:0.5rem;">
+          <div class="ft-card rpt-stat" role="button" tabindex="0" style="display:flex;flex-direction:column;gap:0.5rem;"
+            (click)="openExpensesDrill()" (keydown.enter)="openExpensesDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: rgba(255,92,92,0.1);">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FF5C5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -193,7 +209,9 @@ import { getCategoryById } from '../../shared/types/index';
           } @else {
             <div class="space-y-3">
               @for (cat of report()!.categoryBreakdown; track cat.categoryId) {
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 rpt-cat-row" role="button" tabindex="0"
+                  (click)="openExpensesDrill(cat.categoryId, cat.categoryName)"
+                  (keydown.enter)="openExpensesDrill(cat.categoryId, cat.categoryName)">
                   <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0"
                     [ngStyle]="{ background: getCategoryColor(cat.categoryId) + '18' }">
                     {{ getCategoryIcon(cat.categoryId) }}
@@ -253,6 +271,9 @@ import { getCategoryById } from '../../shared/types/index';
 export class ReportsComponent implements OnInit {
   private readonly reportService = inject(ReportService);
   private readonly toast = inject(ToastService);
+  private readonly drill = inject(DrillDownService);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly incomeService = inject(IncomeService);
 
   readonly report = signal<MonthlyReport | null>(null);
   readonly isLoading = signal(false);
@@ -657,6 +678,59 @@ export class ReportsComponent implements OnInit {
     }
 
     doc.save(`FinanceTracker_Report_${r.year}_${String(r.month).padStart(2,'0')}.pdf`);
+  }
+
+  // ── Drill-downs: every report KPI / category row opens its records ──
+  private monthRange(): { startDate: string; endDate: string; label: string } {
+    const startDate = new Date(this.selectedYear, this.selectedMonth - 1, 1, 0, 0, 0, 0).toISOString();
+    const endDate = new Date(this.selectedYear, this.selectedMonth, 0, 23, 59, 59, 999).toISOString();
+    return { startDate, endDate, label: `${RPT_MONTHS[this.selectedMonth - 1]} ${this.selectedYear}` };
+  }
+
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+
+  private incomeRow = (i: Income): DrillRow => ({
+    _id: i._id, title: i.title, amount: i.amount, date: i.transactionDate,
+    subtitle: i.source, glyph: '💰', tone: '#10B981',
+  });
+
+  openExpensesDrill(categoryId?: string, categoryName?: string): void {
+    const { startDate, endDate, label } = this.monthRange();
+    this.drill.open({
+      title: categoryName ? `${categoryName} · expenses` : `Expenses · ${label}`,
+      subtitle: label,
+      tone: 'coral',
+      totalLabel: 'Total spent',
+      hasPeriod: true,
+      initialParams: categoryId ? { categoryId, startDate, endDate } : { startDate, endDate },
+      sorts: [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }],
+      defaultSort: categoryId ? 'amount' : 'transactionDate',
+      fetch: params => this.expenseService.list(params).pipe(
+        map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary }))),
+      fullView: { route: '/expenses', queryParams: categoryId ? { categoryId } : { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No expenses for this selection',
+    });
+  }
+
+  openIncomeDrill(): void {
+    const { startDate, endDate, label } = this.monthRange();
+    this.drill.open({
+      title: `Income · ${label}`,
+      subtitle: label,
+      tone: 'teal',
+      totalLabel: 'Total income',
+      hasPeriod: true,
+      initialParams: { startDate, endDate },
+      sorts: [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }],
+      defaultSort: 'transactionDate',
+      fetch: params => this.incomeService.list(params).pipe(
+        map(res => ({ items: res.items.map(this.incomeRow), pagination: res.pagination, summary: res.summary }))),
+      fullView: { route: '/income', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No income for this month',
+    });
   }
 
   incomeChange(): number {

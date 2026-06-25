@@ -12,6 +12,7 @@ export const updateGoalSchema = createGoalSchema.partial();
 
 export const contributeSchema = z.object({
   amount: z.coerce.number().positive('Contribution amount must be positive'),
+  note: z.string().max(300).trim().optional(),
 });
 
 export type CreateGoalInput = z.infer<typeof createGoalSchema>;

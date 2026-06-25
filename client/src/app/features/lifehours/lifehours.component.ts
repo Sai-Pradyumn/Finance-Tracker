@@ -1,13 +1,19 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { DecimalPipe, DatePipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, Observable } from 'rxjs';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { AnalyticsService } from '../analytics/services/analytics.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { Expense, DashboardAnalytics, EXPENSE_CATEGORIES, getCategoryById } from '../../shared/types/index';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { Expense, DashboardAnalytics, getCategoryById, ListResult } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'amount' };
+const DRILL_SORTS = [{ value: 'amount', label: 'Amount' }, { value: 'date', label: 'Date' }];
 
 interface ExpenseWithHours extends Expense {
   hours: number;
@@ -30,7 +36,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
 @Component({
   selector: 'app-lifehours',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, SkeletonComponent, CurrencyFormatPipe, ProgressBarComponent],
+  imports: [DecimalPipe, FormsModule, SkeletonComponent, CurrencyFormatPipe, ProgressBarComponent, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -91,7 +97,8 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
 
         <!-- ── Dramatic Hero Stat ── -->
         @if (topCategoryHours()) {
-          <div class="ft-card" style="background: linear-gradient(135deg, rgba(255,92,92,0.07), rgba(139,92,246,0.04)); border: 1px solid rgba(255,92,92,0.15);">
+          <div class="ft-card" style="background: linear-gradient(135deg, rgba(255,92,92,0.07), rgba(139,92,246,0.04)); border: 1px solid rgba(255,92,92,0.15); cursor: pointer;"
+            (click)="openCategoryDrill(topCategoryHours()!.id)" ftTip="See every purchase behind these hours">
             <div class="flex items-start gap-4">
               <div class="text-4xl">⏱️</div>
               <div>
@@ -114,7 +121,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
         <!-- ── Summary Stats ── -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
-          <div class="ft-card text-center">
+          <div class="ft-card text-center" style="cursor: pointer;" (click)="openAllDrill()" ftTip="See every purchase from the last 30 days">
             <div class="text-3xl mb-2">⌛</div>
             <div class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Total Hours This Month</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
@@ -125,7 +132,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             </div>
           </div>
 
-          <div class="ft-card text-center">
+          <div class="ft-card text-center" style="cursor: pointer;" (click)="openAllDrill()" ftTip="See every purchase from the last 30 days">
             <div class="text-3xl mb-2">💸</div>
             <div class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Total Spent</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
@@ -163,7 +170,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             </div>
             <div class="space-y-4">
               @for (cat of categoryHours(); track cat.id) {
-                <div>
+                <div style="cursor: pointer;" (click)="openCategoryDrill(cat.id)" ftTip="See the purchases behind these hours">
                   <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-2">
                       <span class="text-lg">{{ cat.icon }}</span>
@@ -198,7 +205,8 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             </div>
             <div class="space-y-3">
               @for (exp of top5ByHours(); track exp._id; let idx = $index) {
-                <div class="flex items-center gap-3 p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary);">
+                <div class="flex items-center gap-3 p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary); cursor: pointer;"
+                  (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category">
                   <div class="text-lg font-bold w-6 text-center flex-shrink-0" style="color: var(--color-text-muted);">{{ idx + 1 }}</div>
                   <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
                     [style.background]="(getCat(exp.categoryId)?.color ?? '#6B7280') + '20'">
@@ -242,7 +250,8 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             <div class="space-y-2">
               @for (exp of expensesWithHours(); track exp._id) {
                 <div class="flex items-center gap-3 py-2.5 px-3 rounded-xl transition-colors duration-150"
-                  style="border: 1px solid transparent;"
+                  style="border: 1px solid transparent; cursor: pointer;"
+                  (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category"
                   onmouseenter="this.style.borderColor='var(--color-border)'; this.style.background='var(--color-bg-secondary)'"
                   onmouseleave="this.style.borderColor='transparent'; this.style.background='transparent'">
                   <div class="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
@@ -274,6 +283,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
 export class LifehoursComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
   private readonly analyticsService = inject(AnalyticsService);
+  private readonly drill = inject(DrillDownService);
 
   isLoading = signal(true);
   error = signal(false);
@@ -396,4 +406,47 @@ export class LifehoursComponent implements OnInit {
     const cats = this.categoryHours();
     return cats.length > 0 ? cats[0] : null;
   });
+
+  // ── Drill-downs: hours → the purchases that cost them ───────────────────────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    const rate = this.hourlyRate();
+    const hrs = rate > 0 ? e.amount / rate : 0;
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: `${hrs.toFixed(1)} hrs · ${cat?.name ?? e.categoryId}`,
+      glyph: cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  /** A category (breakdown row / hero / list item) → its purchases in life-hours. */
+  openCategoryDrill(categoryId: string): void {
+    const cat = getCategoryById(categoryId);
+    const rows = this.expenses().filter(e => e.categoryId === categoryId).map(this.expenseRow);
+    this.drill.open({
+      title: `${cat?.name ?? categoryId} · in life-hours`,
+      subtitle: 'Last 30 days',
+      tone: 'coral', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'amount', fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses', queryParams: { categoryId } },
+      emptyText: 'No expenses in this category',
+    });
+  }
+
+  /** Total-hours / total-spent KPI → every purchase that traded your time. */
+  openAllDrill(): void {
+    const rows = this.expenses().map(this.expenseRow);
+    this.drill.open({
+      title: 'Every purchase · last 30 days',
+      subtitle: `${this.totalHours().toFixed(1)} hours of your life traded`,
+      tone: 'coral', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'amount', fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses' },
+      emptyText: 'No expenses in the last 30 days',
+    });
+  }
 }

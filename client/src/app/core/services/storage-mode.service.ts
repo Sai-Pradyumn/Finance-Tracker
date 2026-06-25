@@ -9,19 +9,26 @@ export interface SyncQueueItem {
   payload: unknown;
   ts: number;
   retries: number;
+  /** epoch ms of the last flush attempt — drives exponential backoff */
+  lastTriedAt?: number;
 }
 
 const MODE_KEY = 'ft_storage_mode';
 const SYNC_QUEUE_KEY = 'ft_sync_queue';
+const FAILED_QUEUE_KEY = 'ft_sync_failed';
 
 @Injectable({ providedIn: 'root' })
 export class StorageModeService {
   readonly mode = signal<StorageMode>(this.loadMode());
   readonly syncQueue = signal<SyncQueueItem[]>(this.loadQueue());
+  /** dead-letter: items that exhausted their retries and need manual attention */
+  readonly failed = signal<SyncQueueItem[]>(this.loadFailed());
   readonly isSyncing = signal(false);
   readonly lastSyncAt = signal<number | null>(this.loadLastSync());
 
   readonly pendingCount = computed(() => this.syncQueue().length);
+  readonly failedCount = computed(() => this.failed().length);
+  readonly hasUnsynced = computed(() => this.pendingCount() > 0 || this.failedCount() > 0);
 
   readonly modeLabel = computed(() => {
     switch (this.mode()) {
@@ -49,6 +56,19 @@ export class StorageModeService {
     catch { return []; }
   }
 
+  private loadFailed(): SyncQueueItem[] {
+    try { return JSON.parse(localStorage.getItem(FAILED_QUEUE_KEY) ?? '[]'); }
+    catch { return []; }
+  }
+
+  private persistQueue(): void {
+    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(this.syncQueue()));
+  }
+
+  private persistFailed(): void {
+    localStorage.setItem(FAILED_QUEUE_KEY, JSON.stringify(this.failed()));
+  }
+
   private loadLastSync(): number | null {
     const v = localStorage.getItem('ft_last_sync');
     return v ? Number(v) : null;
@@ -62,17 +82,71 @@ export class StorageModeService {
   enqueue(item: Omit<SyncQueueItem, 'ts' | 'retries'>): void {
     const entry: SyncQueueItem = { ...item, ts: Date.now(), retries: 0 };
     this.syncQueue.update(q => [...q, entry]);
-    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(this.syncQueue()));
+    this.persistQueue();
   }
 
   dequeue(id: string): void {
     this.syncQueue.update(q => q.filter(i => i.id !== id));
-    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(this.syncQueue()));
+    this.persistQueue();
   }
 
+  /** Bump retry count + stamp the attempt time so backoff can space out re-tries. */
   incrementRetry(id: string): void {
-    this.syncQueue.update(q => q.map(i => i.id === id ? { ...i, retries: i.retries + 1 } : i));
-    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(this.syncQueue()));
+    this.syncQueue.update(q => q.map(i =>
+      i.id === id ? { ...i, retries: i.retries + 1, lastTriedAt: Date.now() } : i
+    ));
+    this.persistQueue();
+  }
+
+  /**
+   * Re-point every queued op for an offline-created record from its temporary
+   * local id to the real id the server assigned on first sync. Without this,
+   * subsequent edits/deletes of that record would 404 forever.
+   */
+  remapEntityId(entityType: string, oldId: string, newId: string): void {
+    if (oldId === newId) return;
+    this.syncQueue.update(q => q.map(i =>
+      i.entityType === entityType && i.id === oldId ? { ...i, id: newId } : i
+    ));
+    this.persistQueue();
+  }
+
+  /** Replace the whole queue in one commit (used by the flush engine after a pass). */
+  setQueue(items: SyncQueueItem[]): void {
+    this.syncQueue.set(items);
+    this.persistQueue();
+  }
+
+  /** Append items to the dead-letter in one commit. */
+  addFailed(items: SyncQueueItem[]): void {
+    if (!items.length) return;
+    this.failed.update(f => [...f, ...items]);
+    this.persistFailed();
+  }
+
+  /** Move a permanently-failing item out of the active queue into the dead-letter. */
+  moveToFailed(id: string): void {
+    const item = this.syncQueue().find(i => i.id === id);
+    this.syncQueue.update(q => q.filter(i => i.id !== id));
+    if (item) this.failed.update(f => [...f, item]);
+    this.persistQueue();
+    this.persistFailed();
+  }
+
+  /** Push dead-lettered items back onto the queue for another attempt. */
+  retryFailed(): void {
+    const revived = this.failed().map(i => ({ ...i, retries: 0, lastTriedAt: undefined }));
+    if (revived.length) {
+      this.syncQueue.update(q => [...q, ...revived]);
+      this.persistQueue();
+    }
+    this.failed.set([]);
+    this.persistFailed();
+  }
+
+  clearFailed(): void {
+    this.failed.set([]);
+    localStorage.removeItem(FAILED_QUEUE_KEY);
   }
 
   clearQueue(): void {

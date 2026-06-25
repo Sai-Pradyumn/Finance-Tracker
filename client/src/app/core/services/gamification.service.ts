@@ -1,5 +1,10 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { Observable, of } from 'rxjs';
+import { map, tap, catchError } from 'rxjs/operators';
 import { DashboardAnalytics } from '../../shared/types/index';
+import { UserStateService } from './user-state.service';
+
+const GAMIFICATION_KEY = 'gamification';
 
 export interface Achievement {
   id: string;
@@ -251,35 +256,44 @@ function daysBetween(a: string, b: string): number {
 
 @Injectable({ providedIn: 'root' })
 export class GamificationService {
-  private readonly STORAGE_KEY = 'ft_gamification';
+  private readonly userState = inject(UserStateService);
 
-  readonly state = signal<GamificationState>(this.loadState());
+  readonly state = signal<GamificationState>(this.buildDefaultState());
 
   readonly totalXP = computed(() => this.state().xp);
   readonly unlockedAchievements = computed(() => this.state().achievements.filter(a => a.isUnlocked));
   readonly level = computed(() => this.state().level);
 
   // ─────────────────────────────────────────────
-  //  Persistence helpers
+  //  Persistence helpers (backend-backed)
   // ─────────────────────────────────────────────
 
-  private loadState(): GamificationState {
-    try {
-      const raw = localStorage.getItem(this.STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as GamificationState;
-        // Merge with any new achievements added since last save
-        const existingIds = new Set(parsed.achievements.map(a => a.id));
-        const merged = [
-          ...parsed.achievements,
-          ...DEFAULT_ACHIEVEMENTS.filter(a => !existingIds.has(a.id)),
-        ];
-        return { ...parsed, achievements: merged };
-      }
-    } catch {
-      // ignore corrupt storage
-    }
-    return this.buildDefaultState();
+  /** Pull saved progress from the server, merging in any newly-added presets. */
+  load$(): Observable<void> {
+    return this.userState.get<GamificationState>(GAMIFICATION_KEY).pipe(
+      tap(saved => { if (saved?.achievements) this.state.set(this.mergeDefaults(saved)); }),
+      map(() => undefined),
+      catchError(() => of(undefined)),   // fresh user / offline → keep defaults
+    );
+  }
+
+  /** Merge any presets added since the user last saved into their stored state. */
+  private mergeDefaults(saved: GamificationState): GamificationState {
+    const existingIds = new Set(saved.achievements.map(a => a.id));
+    const merged = [
+      ...saved.achievements,
+      ...DEFAULT_ACHIEVEMENTS.filter(a => !existingIds.has(a.id)),
+    ];
+    return {
+      ...this.buildDefaultState(),
+      ...saved,
+      achievements: merged,
+      streaks: saved.streaks?.length ? saved.streaks : DEFAULT_STREAKS.map(s => ({ ...s })),
+    };
+  }
+
+  private persist(state: GamificationState): void {
+    this.userState.save(GAMIFICATION_KEY, state).subscribe({ error: () => { /* best-effort */ } });
   }
 
   private buildDefaultState(): GamificationState {
@@ -294,20 +308,12 @@ export class GamificationService {
     };
   }
 
-  private saveState(state: GamificationState): void {
-    try {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // quota exceeded — silently skip
-    }
-  }
-
   // ─────────────────────────────────────────────
   //  Main update method
   // ─────────────────────────────────────────────
 
   updateFromAnalytics(analytics: DashboardAnalytics): void {
-    const prev = this.loadState();
+    const prev = this.state();
     let earned = 0;
     const today = toYYYYMMDD(new Date());
     const todayDate = new Date();
@@ -556,12 +562,12 @@ export class GamificationService {
     };
 
     this.state.set(newState);
-    this.saveState(newState);
+    this.persist(newState);
   }
 
   resetState(): void {
     const fresh = this.buildDefaultState();
     this.state.set(fresh);
-    this.saveState(fresh);
+    this.persist(fresh);
   }
 }

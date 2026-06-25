@@ -13,6 +13,7 @@ const TYPE_META: Record<TrashItemType, { label: string; icon: string; color: str
   networth:     { label: 'Net Worth',    icon: '📈', color: '#3B82F6' },
   transfer:     { label: 'Transfer',     icon: '↔️',  color: '#14B8A6' },
   note:         { label: 'Sticky Note',  icon: '📝', color: '#A78BFA' },
+  investment:   { label: 'Investment',   icon: '📈', color: '#10B981' },
 };
 
 @Component({
@@ -229,7 +230,7 @@ export class TrashComponent implements OnInit {
     if (type === 'goal') return String(item['title'] ?? 'Goal');
     if (type === 'subscription') return String(item['name'] ?? 'Subscription');
     if (type === 'debt') return `${String(item['lenderName'] ?? '')} — ${String(item['type'] ?? '')}`;
-    if (type === 'networth') return String(item['name'] ?? 'Entry');
+    if (type === 'networth' || type === 'investment') return String(item['name'] ?? 'Entry');
     if (type === 'note') {
       const raw = String(item['content'] ?? '').replace(/<[^>]*>/g, '').trim();
       return raw.substring(0, 80) || 'Empty note';
@@ -238,7 +239,7 @@ export class TrashComponent implements OnInit {
   }
 
   getAmount(item: TrashItem): number | null {
-    const v = item['amount'] ?? item['emiAmount'] ?? item['principalAmount'] ?? item['value'];
+    const v = item['amount'] ?? item['emiAmount'] ?? item['principalAmount'] ?? item['principal'] ?? item['value'];
     return typeof v === 'number' ? v : null;
   }
 }

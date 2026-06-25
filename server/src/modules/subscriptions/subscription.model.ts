@@ -69,5 +69,7 @@ const subscriptionSchema = new Schema<ISubscription>(
 
 subscriptionSchema.index({ userId: 1, isActive: 1 });
 subscriptionSchema.index({ userId: 1, nextBillingDate: 1 });
+subscriptionSchema.index({ userId: 1, amount: -1 });
+subscriptionSchema.index({ userId: 1, isDeleted: 1 });
 
 export const SubscriptionModel = mongoose.model<ISubscription>('Subscription', subscriptionSchema);

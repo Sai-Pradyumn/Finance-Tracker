@@ -1,9 +1,9 @@
 import {
   Component, inject, signal, computed, OnInit, OnDestroy, AfterViewInit, ElementRef, ViewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
+import { Observable, of } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 import {
   NetworthService, NetworthSummary, NetworthEntry,
@@ -11,16 +11,19 @@ import {
 } from './networth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { RawQuery } from '../../core/services/list-query.util';
+import { ListResult, ListSummary } from '../../shared/types/index';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-networth',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, BannerHeroComponent],
+  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, BannerHeroComponent, TooltipDirective],
   providers: [CurrencyFormatPipe],
   template: `
     <div class="ft-page stagger">
@@ -189,13 +192,15 @@ Chart.register(...registerables);
               <div class="ft-section-sub">What you own</div>
             </div>
             <div class="flex items-center gap-2">
-              <span style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:800;color:#10B981;">
+              <button (click)="openAllDrill('asset')" ftTip="View all assets"
+                class="nw-total-btn"
+                style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:800;color:#10B981;">
                 {{ (summary()?.totalAssets ?? 0) | currencyFormat }}
-              </span>
+              </button>
               <button (click)="openModal('asset')"
                 class="w-7 h-7 rounded-lg flex items-center justify-center transition-all duration-200"
                 style="background:rgba(16,185,129,0.1);color:#10B981;border:1px solid rgba(16,185,129,0.2);"
-                title="Add Asset">
+                ftTip="Add Asset">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
@@ -262,7 +267,7 @@ Chart.register(...registerables);
                             </span>
                             <button (click)="openEditModal(entry)"
                               class="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center transition-all"
-                              style="background:rgba(99,102,241,0.1);color:#6366F1;" title="Edit">
+                              style="background:rgba(99,102,241,0.1);color:#6366F1;" ftTip="Edit">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
                                 <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -270,7 +275,7 @@ Chart.register(...registerables);
                             </button>
                             <button (click)="confirmDelete(entry)"
                               class="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center transition-all"
-                              style="background:rgba(239,68,68,0.1);color:#EF4444;" title="Delete">
+                              style="background:rgba(239,68,68,0.1);color:#EF4444;" ftTip="Delete">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
                                 <path d="M10 11v6"/><path d="M14 11v6"/>
@@ -295,13 +300,15 @@ Chart.register(...registerables);
               <div class="ft-section-sub">What you owe</div>
             </div>
             <div class="flex items-center gap-2">
-              <span style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:800;color:#EF4444;">
+              <button (click)="openAllDrill('liability')" ftTip="View all liabilities"
+                class="nw-total-btn"
+                style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:800;color:#EF4444;">
                 {{ (summary()?.totalLiabilities ?? 0) | currencyFormat }}
-              </span>
+              </button>
               <button (click)="openModal('liability')"
                 class="w-7 h-7 rounded-lg flex items-center justify-center transition-all duration-200"
                 style="background:rgba(239,68,68,0.1);color:#EF4444;border:1px solid rgba(239,68,68,0.2);"
-                title="Add Liability">
+                ftTip="Add Liability">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
@@ -368,7 +375,7 @@ Chart.register(...registerables);
                             </span>
                             <button (click)="openEditModal(entry)"
                               class="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center transition-all"
-                              style="background:rgba(99,102,241,0.1);color:#6366F1;" title="Edit">
+                              style="background:rgba(99,102,241,0.1);color:#6366F1;" ftTip="Edit">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2v-7"/>
                                 <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -376,7 +383,7 @@ Chart.register(...registerables);
                             </button>
                             <button (click)="confirmDelete(entry)"
                               class="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center transition-all"
-                              style="background:rgba(239,68,68,0.1);color:#EF4444;" title="Delete">
+                              style="background:rgba(239,68,68,0.1);color:#EF4444;" ftTip="Delete">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
                                 <path d="M10 11v6"/><path d="M14 11v6"/>
@@ -413,6 +420,7 @@ Chart.register(...registerables);
                 <div class="w-full max-w-[200px]">
                   <canvas #assetChart height="200"></canvas>
                 </div>
+                <p class="nw-chart-hint">Click a slice to view its accounts</p>
                 <div class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4 w-full">
                   @for (group of assetGroups(); track group.category) {
                     <div class="flex items-center gap-2 text-xs">
@@ -447,6 +455,7 @@ Chart.register(...registerables);
                 <div class="w-full max-w-[200px]">
                   <canvas #liabilityChart height="200"></canvas>
                 </div>
+                <p class="nw-chart-hint">Click a slice to view its accounts</p>
                 <div class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4 w-full">
                   @for (group of liabilityGroups(); track group.category) {
                     <div class="flex items-center gap-2 text-xs">
@@ -506,6 +515,15 @@ Chart.register(...registerables);
       .nw-banner-amount { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 2.75rem; line-height: 1; letter-spacing: -0.04em; color: #fff; margin-bottom: 0.375rem; transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1), filter 0.25s ease; cursor: default; }
       .nw-banner-amount--hover:hover { transform: scale(1.04); filter: drop-shadow(0 0 24px rgba(255,255,255,0.4)); }
       .nw-banner-status { font-size: 0.875rem; color: rgba(255,255,255,0.7); margin-top: 0.25rem; }
+
+      .nw-total-btn {
+        background: none; border: none; cursor: pointer; padding: 0.1rem 0.35rem;
+        border-radius: 0.5rem; transition: background 0.15s ease, transform 0.15s ease;
+      }
+      .nw-total-btn:hover { background: var(--color-bg-secondary); transform: translateY(-1px); }
+      .nw-chart-hint {
+        font-size: 0.6875rem; color: var(--color-text-muted); margin-top: 0.5rem; text-align: center;
+      }
     </style>
   `,
 })
@@ -517,6 +535,7 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly toast           = inject(ToastService);
   private readonly themeService    = inject(ThemeService);
   private readonly currencyPipe    = inject(CurrencyFormatPipe);
+  private readonly drill           = inject(DrillDownService);
 
   readonly summary   = signal<NetworthSummary | null>(null);
   readonly isLoading = signal(true);
@@ -586,6 +605,87 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
   getCategoryMeta(type: 'asset' | 'liability', cat: string) {
     const list = type === 'asset' ? ASSET_CATEGORIES : LIABILITY_CATEGORIES;
     return list.find(c => c.value === cat) ?? { icon: '📦', color: '#64748B', label: cat };
+  }
+
+  // ── Drill-downs: net-worth bucket / total → its underlying accounts ──
+  private entryRow(e: NetworthEntry, tone: string): DrillRow {
+    return {
+      _id: e._id,
+      title: e.name,
+      amount: e.value,
+      subtitle: e.note?.trim() || this.getCategoryMeta(e.type, e.category).label,
+      glyph: this.getCategoryMeta(e.type, e.category).icon,
+      tone,
+      date: e.createdAt,
+    };
+  }
+
+  /** Build a fetch that filters/sorts/paginates an in-memory set of entries. */
+  private buildEntryFetch(entries: NetworthEntry[], tone: string): (params: RawQuery) => Observable<ListResult<DrillRow>> {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => {
+      let rows = entries.map(e => this.entryRow(e, tone));
+
+      const q = String(params['search'] ?? '').trim().toLowerCase();
+      if (q) rows = rows.filter(r =>
+        r.title.toLowerCase().includes(q) ||
+        (r.subtitle ?? '').toLowerCase().includes(q) ||
+        String(r.amount ?? '').includes(q));
+
+      const sortBy = String(params['sortBy'] ?? 'amount');
+      const dir = params['sortOrder'] === 'asc' ? 1 : -1;
+      rows.sort((a, b) => sortBy === 'title'
+        ? a.title.localeCompare(b.title) * dir
+        : ((a.amount ?? 0) - (b.amount ?? 0)) * dir);
+
+      const total = rows.length;
+      const values = rows.map(r => r.amount ?? 0);
+      const sum = values.reduce((s, v) => s + v, 0);
+      const summary: ListSummary = {
+        sum, count: total,
+        avg: total ? sum / total : 0,
+        min: total ? Math.min(...values) : 0,
+        max: total ? Math.max(...values) : 0,
+      };
+
+      const limit = Number(params['limit'] ?? 20) || 20;
+      const page = Number(params['page'] ?? 1) || 1;
+      const start = (page - 1) * limit;
+      const items = rows.slice(start, start + limit);
+
+      return of({ items, pagination: { total, page, limit, pages: Math.ceil(total / limit) || 0 }, summary });
+    };
+  }
+
+  openBucketDrill(type: 'asset' | 'liability', category: string, label: string): void {
+    const s = this.summary();
+    const byCat = type === 'asset' ? s?.assetsByCategory : s?.liabilitiesByCategory;
+    const entries = byCat?.[category]?.entries ?? [];
+    this.drill.open({
+      title: `${label} · ${type === 'asset' ? 'assets' : 'liabilities'}`,
+      subtitle: `${entries.length} account${entries.length === 1 ? '' : 's'}`,
+      tone: type === 'asset' ? 'teal' : 'coral',
+      totalLabel: type === 'asset' ? 'Total value' : 'Total owed',
+      hasPeriod: false,
+      sorts: [{ value: 'amount', label: 'Value' }, { value: 'title', label: 'Name' }],
+      defaultSort: 'amount',
+      fetch: this.buildEntryFetch(entries, type === 'asset' ? '#10B981' : '#EF4444'),
+      emptyText: 'No accounts in this bucket',
+    });
+  }
+
+  openAllDrill(type: 'asset' | 'liability'): void {
+    const entries = (this.summary()?.entries ?? []).filter(e => e.type === type);
+    this.drill.open({
+      title: type === 'asset' ? 'All assets' : 'All liabilities',
+      subtitle: `${entries.length} account${entries.length === 1 ? '' : 's'}`,
+      tone: type === 'asset' ? 'teal' : 'coral',
+      totalLabel: type === 'asset' ? 'Total assets' : 'Total liabilities',
+      hasPeriod: false,
+      sorts: [{ value: 'amount', label: 'Value' }, { value: 'title', label: 'Name' }],
+      defaultSort: 'amount',
+      fetch: this.buildEntryFetch(entries, type === 'asset' ? '#10B981' : '#EF4444'),
+      emptyText: type === 'asset' ? 'No assets yet' : 'No liabilities — nicely done!',
+    });
   }
 
   isGroupOpen(key: string): boolean { return this.openGroups.has(key); }
@@ -704,7 +804,7 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
     const canvas = this.assetChartRef?.nativeElement;
     if (!canvas) return;
     const groups = Object.entries(data.assetsByCategory).map(([cat, g]) => ({
-      label: g.label, total: g.total, color: this.getCategoryMeta('asset', cat).color,
+      category: cat, label: g.label, total: g.total, color: this.getCategoryMeta('asset', cat).color,
     }));
     if (!groups.length) return;
     this.assetChartInstance?.destroy();
@@ -723,6 +823,15 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
       options: {
         responsive: true, cutout: '68%',
         animation: { animateRotate: true, duration: 700 },
+        onHover: (evt, els) => {
+          const t = evt.native?.target as HTMLElement | undefined;
+          if (t) t.style.cursor = els.length ? 'pointer' : 'default';
+        },
+        onClick: (_evt, els) => {
+          if (!els.length) return;
+          const g = groups[els[0]!.index];
+          if (g) this.openBucketDrill('asset', g.category, g.label);
+        },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -738,7 +847,7 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
     const canvas = this.liabilityChartRef?.nativeElement;
     if (!canvas) return;
     const groups = Object.entries(data.liabilitiesByCategory).map(([cat, g]) => ({
-      label: g.label, total: g.total, color: this.getCategoryMeta('liability', cat).color,
+      category: cat, label: g.label, total: g.total, color: this.getCategoryMeta('liability', cat).color,
     }));
     if (!groups.length) return;
     this.liabilityChartInstance?.destroy();
@@ -757,6 +866,15 @@ export class NetworthComponent implements OnInit, OnDestroy, AfterViewInit {
       options: {
         responsive: true, cutout: '68%',
         animation: { animateRotate: true, duration: 700 },
+        onHover: (evt, els) => {
+          const t = evt.native?.target as HTMLElement | undefined;
+          if (t) t.style.cursor = els.length ? 'pointer' : 'default';
+        },
+        onClick: (_evt, els) => {
+          if (!els.length) return;
+          const g = groups[els[0]!.index];
+          if (g) this.openBucketDrill('liability', g.category, g.label);
+        },
         plugins: {
           legend: { display: false },
           tooltip: {

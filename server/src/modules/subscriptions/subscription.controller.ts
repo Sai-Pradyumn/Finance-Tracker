@@ -9,9 +9,11 @@ const subscriptionService = new SubscriptionService();
 
 export class SubscriptionController {
   list = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const includeInactive = req.query['includeInactive'] === 'true';
-    const subscriptions = await subscriptionService.getSubscriptions(req.user.userId, includeInactive);
-    sendSuccess(res, subscriptions);
+    const { subscriptions, pagination, summary } = await subscriptionService.getSubscriptions(
+      req.user.userId,
+      req.query as Record<string, string | undefined>
+    );
+    sendSuccess(res, subscriptions, undefined, HTTP_STATUS.OK, pagination, summary);
   });
 
   getById = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {

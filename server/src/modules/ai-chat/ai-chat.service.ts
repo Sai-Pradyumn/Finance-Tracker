@@ -202,7 +202,7 @@ async function executeTool(name: string, input: Record<string, unknown>, userId:
     }
 
     case 'get_subscriptions':
-      return { data: await subscriptionService.getSubscriptions(userId, (input['includeInactive'] as boolean) ?? false) };
+      return { data: (await subscriptionService.getSubscriptions(userId, { limit: '200' })).subscriptions };
 
     case 'get_dashboard_analytics':
       return { data: await analyticsService.getDashboardAnalytics(userId) };

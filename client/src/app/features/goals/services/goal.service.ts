@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
-import { Goal } from '../../../shared/types/index';
+import { Goal, GoalContribution, ListResult } from '../../../shared/types/index';
 
 @Injectable({ providedIn: 'root' })
 export class GoalService {
@@ -9,6 +9,14 @@ export class GoalService {
 
   getGoals(): Observable<Goal[]> {
     return this.api.get<Goal[]>('/goals');
+  }
+
+  /** Paginated contribution log for one goal (with full-set totals). */
+  getContributions(
+    goalId: string,
+    query?: Record<string, string | number | boolean | undefined>,
+  ): Observable<ListResult<GoalContribution>> {
+    return this.api.getList<GoalContribution>(`/goals/${goalId}/contributions`, query);
   }
 
   getGoalById(id: string): Observable<Goal> {
@@ -27,7 +35,7 @@ export class GoalService {
     return this.api.delete<void>(`/goals/${id}`);
   }
 
-  contributeToGoal(id: string, amount: number): Observable<Goal> {
-    return this.api.post<Goal>(`/goals/${id}/contribute`, { amount });
+  contributeToGoal(id: string, amount: number, note?: string): Observable<Goal> {
+    return this.api.post<Goal>(`/goals/${id}/contribute`, note ? { amount, note } : { amount });
   }
 }

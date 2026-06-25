@@ -3,14 +3,20 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, map, Observable } from 'rxjs';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { SubscriptionService } from '../subscriptions/services/subscription.service';
 import { BudgetService } from '../budgets/services/budget.service';
-import { Expense, BudgetStatus, Subscription, DashboardAnalytics } from '../../shared/types/index';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
+import { Expense, BudgetStatus, Subscription, DashboardAnalytics, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
+const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 type FinancialState = 'stable' | 'pressure' | 'overspending';
 
@@ -112,6 +118,10 @@ const CAT_ICONS: Record<string, string> = {
     .pu-action-icon { font-size: 1.5rem; transition: transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
     .pu-action-card:hover .pu-action-icon { transform: scale(1.15); }
     .pu-action-lbl { font-size: 0.75rem; font-weight: 600; color: var(--color-text-primary); }
+
+    .pu-friction-row { border-radius: 0.625rem; padding: 0.4rem 0.5rem; margin: 0 -0.5rem; cursor: pointer; transition: background 150ms; }
+    .pu-friction-row:hover { background: var(--color-bg); }
+    .pu-friction-row:focus-visible { outline: 2px solid #8B5CF6; outline-offset: 1px; }
   `],
   template: `
     <div class="ft-page stagger">
@@ -146,8 +156,9 @@ const CAT_ICONS: Record<string, string> = {
         <!-- ══ METRICS ROW ══ -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger">
 
-          <div class="pu-metric-card">
-            <div class="pu-metric-lbl">Money Burn Speed</div>
+          <div class="pu-metric-card" role="button" tabindex="0" style="cursor:pointer;"
+            (click)="openBurnDrill()" (keydown.enter)="openBurnDrill()">
+            <div class="pu-metric-lbl">Money Burn Speed →</div>
             <div class="pu-metric-val" [style.color]="velocityColor()">₹{{ dailyBurnRate() | number:'1.0-0' }}/day</div>
             <div style="font-size:0.75rem;font-weight:600;margin-top:0.25rem;" [style.color]="velocityColor()">{{ velocityLabel() }}</div>
             <div class="pu-metric-note">At this rate: ₹{{ projectedMonthly() | number:'1.0-0' }} this month</div>
@@ -278,7 +289,8 @@ const CAT_ICONS: Record<string, string> = {
             </p>
             <div class="space-y-3">
               @for (cat of frictionCategories(); track cat.name) {
-                <div>
+                <div class="pu-friction-row" role="button" tabindex="0"
+                  (click)="openCategoryDrill(cat.name)" (keydown.enter)="openCategoryDrill(cat.name)">
                   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
                     <div style="display:flex;align-items:center;gap:0.5rem;">
                       <span style="font-size:0.875rem;">{{ catIcon(cat.name) }}</span>
@@ -363,6 +375,7 @@ export class PulseComponent implements OnInit {
   private readonly analyticsService = inject(AnalyticsService);
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly budgetService = inject(BudgetService);
+  private readonly drill = inject(DrillDownService);
 
   readonly loading = signal(true);
   private readonly _dashboard = signal<DashboardAnalytics | null>(null);
@@ -713,6 +726,43 @@ export class PulseComponent implements OnInit {
 
   catIcon(catId: string): string {
     return CAT_ICONS[catId] ?? '💰';
+  }
+
+  // ── Drill-downs: vital signs → the records behind them ──────────────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+  private fetchCategory = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary })));
+
+  /** Money Burn Speed → the actual expenses of the trailing 7 days that set it. */
+  openBurnDrill(): void {
+    const cutoff = Date.now() - 7 * 86400000;
+    const rows = this._recentExpenses()
+      .filter(e => new Date(e.transactionDate).getTime() >= cutoff)
+      .map(this.expenseRow);
+    this.drill.open({
+      title: 'Last 7 days · spending', subtitle: 'The burn driving your daily rate',
+      tone: 'coral', totalLabel: 'Spent (7d)', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'date', fetch: this.inMemoryFetch(rows),
+      emptyText: 'No spending in the last 7 days',
+    });
+  }
+
+  /** A friction category → every expense in it. */
+  openCategoryDrill(categoryId: string): void {
+    const name = getCategoryById(categoryId)?.name ?? categoryId.replace('_', ' ');
+    this.drill.open({
+      title: `${name} · expenses`, subtitle: 'All time',
+      tone: 'coral', totalLabel: 'Total spent', hasPeriod: false, initialParams: { categoryId },
+      sorts: TXN_SORTS, defaultSort: 'amount', fetch: this.fetchCategory,
+      fullView: { route: '/expenses', queryParams: { categoryId } },
+      emptyText: 'No expenses in this category',
+    });
   }
 
   ngOnInit(): void {

@@ -2,6 +2,7 @@ import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgStyle } from '@angular/common';
+import { OnboardingService } from './onboarding.service';
 
 interface OnboardingData {
   income: number;
@@ -416,11 +417,17 @@ const CATEGORY_OPTIONS = [
                 }
               </div>
 
-              <button class="btn btn-primary w-full" style="font-size:1rem;padding:0.875rem 1.5rem;" (click)="complete()">
-                Go to Dashboard
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
-                </svg>
+              <button class="btn btn-primary w-full" style="font-size:1rem;padding:0.875rem 1.5rem;"
+                [disabled]="isSaving()" [style.opacity]="isSaving() ? '0.6' : '1'" (click)="complete()">
+                @if (isSaving()) {
+                  <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full inline-block" style="animation:spin 0.7s linear infinite;"></span>
+                  Setting up…
+                } @else {
+                  Go to Dashboard
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+                  </svg>
+                }
               </button>
             </div>
           }
@@ -467,6 +474,9 @@ const CATEGORY_OPTIONS = [
 })
 export class OnboardingComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly onboardingService = inject(OnboardingService);
+
+  readonly isSaving = signal(false);
 
   readonly TOTAL_STEPS = TOTAL_STEPS;
   readonly QUICK_INCOME_OPTIONS = QUICK_INCOME_OPTIONS;
@@ -550,8 +560,21 @@ export class OnboardingComponent implements OnInit {
   }
 
   complete(): void {
+    if (this.isSaving()) return;
     this.saveProgress();
+    this.isSaving.set(true);
+    // Persist the wizard results to the backend as real starter data, then mark
+    // done locally (the route guard reads this) and head to the dashboard.
+    this.onboardingService.persist(this.data).subscribe({
+      next: () => this.finishLocal(),
+      error: () => this.finishLocal(),
+    });
+  }
+
+  private finishLocal(): void {
     localStorage.setItem(DONE_KEY, 'true');
+    localStorage.removeItem(STORAGE_KEY);
+    this.isSaving.set(false);
     this.router.navigate(['/dashboard']);
   }
 

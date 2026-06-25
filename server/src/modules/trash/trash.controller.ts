@@ -3,38 +3,15 @@ import { Types } from 'mongoose';
 import { AuthenticatedRequest } from '../../types/index';
 import { sendSuccess } from '../../utils/api-response';
 import { asyncHandler } from '../../utils/async-handler';
-import { ExpenseModel } from '../expenses/expense.model';
-import { IncomeModel } from '../income/income.model';
-import { BudgetModel } from '../budgets/budget.model';
-import { GoalModel } from '../goals/goal.model';
-import { SubscriptionModel } from '../subscriptions/subscription.model';
-import { DebtModel } from '../debt/debt.model';
-import { NetworthEntryModel } from '../networth/networth.model';
-import { TransferModel } from '../transfers/transfer.model';
-import { NoteModel } from '../notes/note.model';
-
-const SUPPORTED_TYPES = ['expense', 'income', 'budget', 'goal', 'subscription', 'debt', 'networth', 'transfer', 'note'] as const;
-type TrashType = typeof SUPPORTED_TYPES[number];
-
-const modelMap: Record<TrashType, typeof ExpenseModel> = {
-  expense: ExpenseModel as never,
-  income: IncomeModel as never,
-  budget: BudgetModel as never,
-  goal: GoalModel as never,
-  subscription: SubscriptionModel as never,
-  debt: DebtModel as never,
-  networth: NetworthEntryModel as never,
-  transfer: TransferModel as never,
-  note: NoteModel as never,
-};
+import { TRASH_REGISTRY, getTrashEntry } from './trash.registry';
 
 export class TrashController {
   listAll = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const userId = new Types.ObjectId(req.user.userId);
 
     const results = await Promise.all(
-      SUPPORTED_TYPES.map(async (type) => {
-        const items = await modelMap[type].find({ userId, isDeleted: true }).sort({ deletedAt: -1 }).lean();
+      TRASH_REGISTRY.map(async ({ type, model }) => {
+        const items = await model.find({ userId, isDeleted: true }).sort({ deletedAt: -1 }).lean();
         return { type, items };
       })
     );
@@ -53,13 +30,13 @@ export class TrashController {
     const { type, id } = req.params;
     const userId = new Types.ObjectId(req.user.userId);
 
-    if (!SUPPORTED_TYPES.includes(type as TrashType)) {
+    const entry = getTrashEntry(type ?? '');
+    if (!entry) {
       res.status(400).json({ success: false, error: { code: 'INVALID_TYPE', message: 'Invalid type' } });
       return;
     }
 
-    const model = modelMap[type as TrashType];
-    const doc = await model.findOneAndUpdate(
+    const doc = await entry.model.findOneAndUpdate(
       { _id: id, userId, isDeleted: true },
       { $set: { isDeleted: false }, $unset: { deletedAt: '' } },
       { new: true }
@@ -77,13 +54,13 @@ export class TrashController {
     const { type, id } = req.params;
     const userId = new Types.ObjectId(req.user.userId);
 
-    if (!SUPPORTED_TYPES.includes(type as TrashType)) {
+    const entry = getTrashEntry(type ?? '');
+    if (!entry) {
       res.status(400).json({ success: false, error: { code: 'INVALID_TYPE', message: 'Invalid type' } });
       return;
     }
 
-    const model = modelMap[type as TrashType];
-    const doc = await model.findOneAndDelete({ _id: id, userId, isDeleted: true });
+    const doc = await entry.model.findOneAndDelete({ _id: id, userId, isDeleted: true });
 
     if (!doc) {
       res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Item not found in trash' } });
@@ -97,7 +74,7 @@ export class TrashController {
     const userId = new Types.ObjectId(req.user.userId);
 
     await Promise.all(
-      SUPPORTED_TYPES.map((type) => modelMap[type].deleteMany({ userId, isDeleted: true }))
+      TRASH_REGISTRY.map(({ model }) => model.deleteMany({ userId, isDeleted: true }))
     );
 
     sendSuccess(res, null, 'Trash emptied');

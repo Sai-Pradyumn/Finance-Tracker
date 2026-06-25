@@ -7,13 +7,18 @@ import {
   computed,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { forkJoin } from 'rxjs';
+import { Router } from '@angular/router';
+import { forkJoin, map } from 'rxjs';
 
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { NetworthService, NetworthSummary } from '../networth/networth.service';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { DashboardAnalytics } from '../../shared/types/index';
+import { DashboardAnalytics, Expense, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 interface RunwayData {
   dashboard: DashboardAnalytics;
@@ -38,6 +43,15 @@ interface ScenarioCard {
   selector: 'app-runway',
   standalone: true,
   imports: [DecimalPipe, CurrencyFormatPipe, ProgressBarComponent],
+  styles: [`
+    .rw-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 1rem; }
+    .rw-link {
+      padding: 0.4rem 0.9rem; border-radius: 9999px; border: 1px solid var(--color-border);
+      background: var(--color-bg); color: var(--color-text-secondary); font-size: 0.78rem; font-weight: 700;
+      cursor: pointer; transition: border-color 150ms, color 150ms, transform 150ms cubic-bezier(0.34,1.56,0.64,1);
+    }
+    .rw-link:hover { border-color: #FF5C5C; color: #FF5C5C; transform: translateY(-1px); }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -145,6 +159,12 @@ interface ScenarioCard {
             <strong>{{ runwayMonths() | number:'1.1-1' }} months</strong> of
             <strong>{{ monthlyExpenses() | currencyFormat }}/mo</strong> expenses
           </p>
+
+          <!-- Cross-link / drill to the records behind the runway -->
+          <div class="rw-actions">
+            <button type="button" class="rw-link" (click)="goAssets()">View emergency fund →</button>
+            <button type="button" class="rw-link" (click)="openExpenseDrill()">View this month's expenses →</button>
+          </div>
 
           @if (totalAssets() === 0) {
             <div class="mt-6 p-4" style="background:#FF5C5C11; border:1px solid #FF5C5C44; border-radius:12px;">
@@ -257,6 +277,9 @@ interface ScenarioCard {
 export class RunwayComponent implements OnInit, OnDestroy {
   private readonly analytics = inject(AnalyticsService);
   private readonly networthSvc = inject(NetworthService);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
+  private readonly router = inject(Router);
 
   readonly isLoading = signal(true);
   readonly error = signal(false);
@@ -409,6 +432,28 @@ export class RunwayComponent implements OnInit, OnDestroy {
       return { pct, savingsPerMonth, addedMonths };
     });
   });
+
+  // ── Cross-link / drill to the records behind the runway ─────────────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary })));
+
+  goAssets(): void { void this.router.navigate(['/networth']); }
+
+  openExpenseDrill(): void {
+    const now = new Date();
+    const startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString();
+    this.drill.open({
+      title: 'This month · spending', subtitle: 'The burn rate that sets your runway',
+      tone: 'coral', totalLabel: 'Spent this month', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchExpenses,
+      fullView: { route: '/expenses' }, emptyText: 'No expenses this month',
+    });
+  }
 
   ngOnInit(): void {
     this.load();

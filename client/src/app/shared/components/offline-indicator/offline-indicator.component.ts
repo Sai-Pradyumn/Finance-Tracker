@@ -6,8 +6,8 @@ import { StorageModeService } from '../../../core/services/storage-mode.service'
   selector: 'app-offline-indicator',
   standalone: true,
   template: `
-    <!-- Offline / Syncing Banner -->
-    @if (!offlineSvc.isOnline() || storageSvc.isSyncing() || storageSvc.pendingCount() > 0) {
+    <!-- Offline / Syncing / Failed Banner -->
+    @if (!offlineSvc.isOnline() || storageSvc.isSyncing() || storageSvc.pendingCount() > 0 || storageSvc.failedCount() > 0) {
       <div class="oi-banner" [style.background]="bannerBg()">
         <div class="oi-inner">
           <!-- Icon -->
@@ -21,6 +21,10 @@ import { StorageModeService } from '../../../core/services/storage-mode.service'
               </svg>
             } @else if (storageSvc.isSyncing()) {
               <span class="oi-spin">⟳</span>
+            } @else if (storageSvc.pendingCount() === 0 && storageSvc.failedCount() > 0) {
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
             } @else {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/>
@@ -35,12 +39,16 @@ import { StorageModeService } from '../../../core/services/storage-mode.service'
               You're offline — changes will sync when reconnected
             } @else if (storageSvc.isSyncing()) {
               Syncing {{ storageSvc.pendingCount() }} item{{ storageSvc.pendingCount() !== 1 ? 's' : '' }}…
+            } @else if (storageSvc.pendingCount() === 0 && storageSvc.failedCount() > 0) {
+              {{ storageSvc.failedCount() }} change{{ storageSvc.failedCount() !== 1 ? 's' : '' }} couldn't sync
             } @else {
               {{ storageSvc.pendingCount() }} item{{ storageSvc.pendingCount() !== 1 ? 's' : '' }} waiting to sync
             }
           </span>
 
-          @if (offlineSvc.isOnline() && storageSvc.pendingCount() > 0 && !storageSvc.isSyncing()) {
+          @if (offlineSvc.isOnline() && !storageSvc.isSyncing() && storageSvc.pendingCount() === 0 && storageSvc.failedCount() > 0) {
+            <button class="oi-btn" (click)="retryFailed()">Retry</button>
+          } @else if (offlineSvc.isOnline() && storageSvc.pendingCount() > 0 && !storageSvc.isSyncing()) {
             <button class="oi-btn" (click)="offlineSvc.flushQueue()">Sync Now</button>
           }
         </div>
@@ -105,6 +113,13 @@ export class OfflineIndicatorComponent {
   bannerBg(): string {
     if (!this.offlineSvc.isOnline()) return 'rgba(239,68,68,0.92)';
     if (this.storageSvc.isSyncing()) return 'rgba(99,102,241,0.92)';
+    if (this.storageSvc.pendingCount() === 0 && this.storageSvc.failedCount() > 0) return 'rgba(220,38,38,0.92)';
     return 'rgba(245,158,11,0.92)';
+  }
+
+  /** Revive dead-lettered changes and immediately attempt to flush them. */
+  retryFailed(): void {
+    this.storageSvc.retryFailed();
+    this.offlineSvc.flushQueue();
   }
 }

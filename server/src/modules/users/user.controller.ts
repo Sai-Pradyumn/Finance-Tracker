@@ -27,6 +27,7 @@ const updateProfileSchema = z.object({
   avatar: avatarValueSchema.optional().nullable(),
   currency: z.string().min(1).max(10).optional(),
   timezone: z.string().min(1).optional(),
+  onboardingCompletedAt: z.coerce.date().optional(),
 });
 
 const changePasswordSchema = z.object({
@@ -64,6 +65,7 @@ export class UserController {
       currency: user.currency,
       timezone: user.timezone,
       isEmailVerified: user.isEmailVerified,
+      onboardingCompletedAt: user.onboardingCompletedAt ?? null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     });
@@ -89,6 +91,7 @@ export class UserController {
       currency: user.currency,
       timezone: user.timezone,
       isEmailVerified: user.isEmailVerified,
+      onboardingCompletedAt: user.onboardingCompletedAt ?? null,
       updatedAt: user.updatedAt,
     }, 'Profile updated successfully');
   });

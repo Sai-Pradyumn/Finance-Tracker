@@ -1,7 +1,7 @@
 import {
   Component, inject, signal, computed, OnInit, ViewChild, ElementRef,
 } from '@angular/core';
-import { DecimalPipe, TitleCasePipe } from '@angular/common';
+import { TitleCasePipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
 import {
   AttachmentService, Attachment, AttachmentEntityType,
@@ -9,9 +9,12 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { MediaPreviewComponent, MediaFile } from '../../shared/components/media-preview/media-preview.component';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
+import { SelectDropdownComponent, SelectOption } from '../../shared/components/select-dropdown/select-dropdown.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 
 type ViewMode = 'grid' | 'list';
 type FilterType = 'all' | AttachmentEntityType;
+type SortKey = 'date_desc' | 'date_asc' | 'name' | 'size';
 
 const TYPE_LABELS: Record<string, string> = {
   expense: 'Expenses', income: 'Income', transfer: 'Transfers',
@@ -25,7 +28,7 @@ const TYPE_COLORS: Record<string, string> = {
 @Component({
   selector: 'app-attachments-workspace',
   standalone: true,
-  imports: [DecimalPipe, TitleCasePipe, MediaPreviewComponent, FormsModule, ReactiveFormsModule, DatePickerComponent],
+  imports: [TitleCasePipe, MediaPreviewComponent, FormsModule, ReactiveFormsModule, DatePickerComponent, SelectDropdownComponent, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -86,20 +89,44 @@ const TYPE_COLORS: Record<string, string> = {
           />
         </div>
 
-        <!-- Type filter pills -->
-        <div class="flex items-center gap-2 flex-wrap">
-          @for (f of filterOptions; track f) {
-            <button
-              (click)="activeFilter.set(f)"
-              [style.background]="activeFilter() === f ? typeColor(f) + '18' : 'var(--color-surface)'"
-              [style.color]="activeFilter() === f ? typeColor(f) : 'var(--color-text-muted)'"
-              [style.border]="activeFilter() === f ? '1px solid ' + typeColor(f) + '40' : '1px solid var(--color-border)'"
-              style="padding:6px 14px;border-radius:999px;font-size:0.8125rem;font-weight:600;cursor:pointer;transition:all 0.12s;white-space:nowrap;">
-              {{ typeLabel(f) }}
-              <span style="margin-left:4px;font-weight:400;opacity:0.7;">{{ countByType(f) }}</span>
-            </button>
-          }
+        <!-- Date range -->
+        <div class="flex items-center gap-1.5" style="flex-shrink:0;">
+          <input type="date" [value]="dateFrom()" (input)="dateFrom.set($any($event.target).value)"
+            ftTip="From date" class="aw-date" aria-label="From date" />
+          <span style="color:var(--color-text-muted);font-size:0.75rem;">→</span>
+          <input type="date" [value]="dateTo()" (input)="dateTo.set($any($event.target).value)"
+            ftTip="To date" class="aw-date" aria-label="To date" />
         </div>
+
+        <!-- Sort -->
+        <div style="width:160px;flex-shrink:0;">
+          <app-select-dropdown [options]="sortOptions" accent="#FF5C5C" [allowEmpty]="false"
+            [ngModel]="sortBy()" (changed)="sortBy.set($any($event))" />
+        </div>
+      </div>
+
+      <!-- Type filter pills -->
+      <div class="flex items-center gap-2 flex-wrap">
+        @for (f of filterOptions; track f) {
+          <button
+            (click)="activeFilter.set(f)"
+            [style.background]="activeFilter() === f ? typeColor(f) + '18' : 'var(--color-surface)'"
+            [style.color]="activeFilter() === f ? typeColor(f) : 'var(--color-text-muted)'"
+            [style.border]="activeFilter() === f ? '1px solid ' + typeColor(f) + '40' : '1px solid var(--color-border)'"
+            style="padding:6px 14px;border-radius:999px;font-size:0.8125rem;font-weight:600;cursor:pointer;transition:all 0.12s;white-space:nowrap;">
+            {{ typeLabel(f) }}
+            <span style="margin-left:4px;font-weight:400;opacity:0.7;">{{ countByType(f) }}</span>
+          </button>
+        }
+        @if (isFiltered()) {
+          <button (click)="clearFilters()"
+            style="padding:6px 12px;border-radius:999px;font-size:0.8125rem;font-weight:600;cursor:pointer;background:none;border:1px dashed var(--color-border);color:var(--color-text-muted);">
+            Clear
+          </button>
+          <span style="margin-left:auto;font-size:0.8125rem;color:var(--color-text-muted);">
+            {{ filteredAttachments().length }} of {{ totalCount() }} · {{ filteredSizeFmt() }}
+          </span>
+        }
       </div>
 
       <!-- ── Loading ── -->
@@ -146,18 +173,18 @@ const TYPE_COLORS: Record<string, string> = {
               @if (att.entityType !== 'vault') {
                 <button class="aw-card__cal"
                   (click)="isLinkedToCalendar(att._id) ? unlinkFromCalendar(att._id, $event) : openCalLink(att, $event)"
-                  [title]="isLinkedToCalendar(att._id) ? 'Remove calendar link' : 'Link to calendar date'">
+                  [ftTip]="isLinkedToCalendar(att._id) ? 'Remove calendar link' : 'Link to calendar date'">
                   {{ isLinkedToCalendar(att._id) ? '📅✓' : '📅' }}
                 </button>
               }
               <!-- Move to vault (non-vault files) / Move out of vault (vault files) -->
               @if (att.entityType !== 'vault') {
-                <button class="aw-card__vault" (click)="moveToVault(att, $event)" title="Move to Vault">🔐</button>
+                <button class="aw-card__vault" (click)="moveToVault(att, $event)" ftTip="Move to Vault">🔐</button>
               } @else {
-                <button class="aw-card__unvault" (click)="moveOutOfVault(att, $event)" title="Move out of Vault">📤</button>
+                <button class="aw-card__unvault" (click)="moveOutOfVault(att, $event)" ftTip="Move out of Vault">📤</button>
               }
               <!-- Delete -->
-              <button class="aw-card__del" (click)="remove(att, $event)" title="Delete">
+              <button class="aw-card__del" (click)="remove(att, $event)" ftTip="Delete">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                 </svg>
@@ -191,16 +218,16 @@ const TYPE_COLORS: Record<string, string> = {
                 @if (att.entityType !== 'vault') {
                   <button class="aw-card__cal" style="width:28px;opacity:1;position:static;"
                     (click)="isLinkedToCalendar(att._id) ? unlinkFromCalendar(att._id, $event) : openCalLink(att, $event)"
-                    [title]="isLinkedToCalendar(att._id) ? 'Remove calendar link' : 'Link to calendar'">
+                    [ftTip]="isLinkedToCalendar(att._id) ? 'Remove calendar link' : 'Link to calendar'">
                     {{ isLinkedToCalendar(att._id) ? '📅✓' : '📅' }}
                   </button>
                 }
                 @if (att.entityType !== 'vault') {
-                  <button class="aw-card__vault" style="width:28px;" (click)="moveToVault(att, $event)" title="Move to Vault">🔐</button>
+                  <button class="aw-card__vault" style="width:28px;" (click)="moveToVault(att, $event)" ftTip="Move to Vault">🔐</button>
                 } @else {
-                  <button class="aw-card__unvault" style="width:28px;" (click)="moveOutOfVault(att, $event)" title="Move out of Vault">📤</button>
+                  <button class="aw-card__unvault" style="width:28px;" (click)="moveOutOfVault(att, $event)" ftTip="Move out of Vault">📤</button>
                 }
-                <button class="aw-card__del" style="width:28px;" (click)="remove(att, $event)" title="Delete">
+                <button class="aw-card__del" style="width:28px;" (click)="remove(att, $event)" ftTip="Delete">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                   </svg>
@@ -378,6 +405,13 @@ const TYPE_COLORS: Record<string, string> = {
     <style>
       @keyframes spin { to { transform: rotate(360deg); } }
 
+      .aw-date {
+        padding: 7px 10px; border-radius: 10px; border: 1px solid var(--color-border);
+        background: var(--color-surface); color: var(--color-text-primary);
+        font-size: 0.8125rem; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+      }
+      .aw-date:focus { border-color: #FF5C5C; box-shadow: 0 0 0 3px color-mix(in srgb, #FF5C5C 13%, transparent); }
+
       /* Grid */
       .aw-grid {
         display: grid;
@@ -538,9 +572,19 @@ export class AttachmentsWorkspaceComponent implements OnInit {
   readonly viewMode    = signal<ViewMode>('grid');
   readonly searchQuery = signal('');
   readonly activeFilter = signal<FilterType>('all');
+  readonly sortBy      = signal<SortKey>('date_desc');
+  readonly dateFrom    = signal('');
+  readonly dateTo      = signal('');
   readonly isLoading   = signal(false);
   readonly allAtts     = signal<Attachment[]>([]);
   readonly previewAtt  = signal<Attachment | null>(null);
+
+  readonly sortOptions: SelectOption[] = [
+    { value: 'date_desc', label: 'Newest first' },
+    { value: 'date_asc', label: 'Oldest first' },
+    { value: 'name', label: 'Name A–Z' },
+    { value: 'size', label: 'Largest first' },
+  ];
 
   readonly vaultMoveTarget    = signal<Attachment | null>(null);
   readonly vaultMoveOutTarget = signal<Attachment | null>(null);
@@ -577,14 +621,39 @@ export class AttachmentsWorkspaceComponent implements OnInit {
   readonly filteredAttachments = computed(() => {
     const q = this.searchQuery().toLowerCase();
     const f = this.activeFilter();
+    const from = this.dateFrom() ? new Date(this.dateFrom()).getTime() : null;
+    const to = this.dateTo() ? new Date(this.dateTo()).getTime() + 86_399_999 : null; // include the whole "to" day
     let result = this.allAtts();
     if (f !== 'all') result = result.filter(a => a.entityType === f);
     if (q) result = result.filter(a => a.originalName.toLowerCase().includes(q));
-    return result;
+    if (from !== null) result = result.filter(a => new Date(a.createdAt).getTime() >= from);
+    if (to !== null) result = result.filter(a => new Date(a.createdAt).getTime() <= to);
+
+    const sort = this.sortBy();
+    return [...result].sort((a, b) => {
+      switch (sort) {
+        case 'name': return a.originalName.localeCompare(b.originalName);
+        case 'size': return b.size - a.size;
+        case 'date_asc': return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        default: return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+    });
   });
+
+  readonly isFiltered = computed(() =>
+    this.activeFilter() !== 'all' || !!this.searchQuery() || !!this.dateFrom() || !!this.dateTo()
+  );
 
   readonly totalCount = computed(() => this.allAtts().length);
   readonly totalSizeFmt = computed(() => this.svc.formatSize(this.allAtts().reduce((s, a) => s + a.size, 0)));
+  readonly filteredSizeFmt = computed(() => this.svc.formatSize(this.filteredAttachments().reduce((s, a) => s + a.size, 0)));
+
+  clearFilters(): void {
+    this.activeFilter.set('all');
+    this.searchQuery.set('');
+    this.dateFrom.set('');
+    this.dateTo.set('');
+  }
 
   readonly previewFile = computed<MediaFile | null>(() => {
     const att = this.previewAtt();

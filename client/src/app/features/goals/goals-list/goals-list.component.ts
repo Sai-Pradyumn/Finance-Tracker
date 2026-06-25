@@ -1,23 +1,30 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { NgClass, NgStyle, DecimalPipe } from '@angular/common';
+import { NgStyle, DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
+import { map } from 'rxjs';
 import { GoalService } from '../services/goal.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../../core/services/drill-down.service';
 import { SkeletonComponent } from '../../../shared/components/skeleton/skeleton.component';
-import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { SelectDropdownComponent, SelectOption } from '../../../shared/components/select-dropdown/select-dropdown.component';
+import { SearchInputComponent } from '../../../shared/components/search-input/search-input.component';
+import { TooltipDirective } from '../../../shared/directives/tooltip.directive';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../../shared/components/banner-hero/banner-hero.component';
-import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
+import { Goal, GoalContribution, ConfirmDialogConfig } from '../../../shared/types/index';
+
+const ACCENT = '#00D4AA';
 
 @Component({
   selector: 'app-goals-list',
   standalone: true,
   imports: [
     FormsModule, NgStyle, DecimalPipe,
-    SkeletonComponent, EmptyStateComponent, ConfirmDialogComponent,
+    SkeletonComponent, ConfirmDialogComponent,
+    SelectDropdownComponent, SearchInputComponent, TooltipDirective,
     CurrencyFormatPipe, ProgressBarComponent,
     BannerHeroComponent,
   ],
@@ -42,7 +49,13 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
 
       <!-- Loading / Empty -->
       @if (isLoading()) {
-        <app-skeleton variant="text" [lines]="4" />
+        <div class="goals-grid">
+          @for (i of [1,2,3,4]; track i) {
+            <div class="ft-card" style="padding:1.25rem;">
+              <app-skeleton variant="text" [lines]="4" />
+            </div>
+          }
+        </div>
       } @else if (goals().length === 0) {
         <div class="ft-card">
           <div class="ft-empty">
@@ -53,6 +66,57 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
           </div>
         </div>
       } @else {
+
+        <!-- ══ CONTROLS BAR ══ -->
+        <div class="gl-controls">
+          <div class="gl-controls-search">
+            <app-search-input
+              [accent]="accent"
+              placeholder="Search goals…"
+              [ngModel]="search()"
+              (searched)="search.set($event)" />
+          </div>
+          <div class="gl-controls-right">
+            <div class="gl-control-field">
+              <app-select-dropdown
+                [options]="statusOptions"
+                [accent]="accent"
+                placeholder="All goals"
+                [ngModel]="statusFilter()"
+                (changed)="statusFilter.set($event)" />
+            </div>
+            <div class="gl-control-field">
+              <app-select-dropdown
+                [options]="sortOptions"
+                [accent]="accent"
+                [allowEmpty]="false"
+                [ngModel]="sortBy()"
+                (changed)="sortBy.set($event)" />
+            </div>
+            <button class="gl-order-btn" [ftTip]="sortOrder() === 'desc' ? 'High → Low' : 'Low → High'"
+              (click)="toggleSortOrder()" aria-label="Toggle sort direction">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round"
+                [style.transform]="sortOrder() === 'asc' ? 'rotate(180deg)' : 'rotate(0deg)'"
+                style="transition:transform 0.25s cubic-bezier(0.34,1.56,0.64,1);">
+                <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        @if (search() || statusFilter()) {
+          <div class="gl-chips">
+            @if (search()) {
+              <button class="gl-chip" (click)="search.set('')"><span>“{{ search() }}”</span><span class="gl-chip-x">×</span></button>
+            }
+            @if (statusFilter(); as st) {
+              <button class="gl-chip" (click)="statusFilter.set('')"><span>{{ statusLabel(st) }}</span><span class="gl-chip-x">×</span></button>
+            }
+            <button class="gl-chip-clear" (click)="clearFilters()">Clear all</button>
+            <span class="gl-chip-count">{{ viewGoals().length }} of {{ goals().length }}</span>
+          </div>
+        }
 
         <!-- Inline Contribute Form -->
         @if (showContributeModal() && contributingGoal()) {
@@ -97,6 +161,11 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
               />
             </div>
 
+            <div class="ft-field">
+              <label class="ft-label">Note <span style="color:var(--color-text-muted);font-weight:400;">(optional)</span></label>
+              <input type="text" [(ngModel)]="contributeNote" class="ft-input" placeholder="e.g. Bonus, monthly transfer…" maxlength="300" />
+            </div>
+
             <div class="contribute-actions">
               <button class="btn btn-secondary flex-1" (click)="closeContributeModal()">Cancel</button>
               <button
@@ -118,11 +187,23 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
           </div>
         }
 
+        @if (viewGoals().length === 0) {
+          <div class="ft-card">
+            <div class="ft-empty">
+              <div class="ft-empty-icon">🔍</div>
+              <p class="ft-empty-title">No goals match your filters</p>
+              <button class="btn-coral" (click)="clearFilters()" style="margin-top: 0.5rem;">Clear filters</button>
+            </div>
+          </div>
+        } @else {
         <!-- Goals Grid -->
         <div class="goals-grid">
-          @for (goal of goals(); track goal._id) {
+          @for (goal of viewGoals(); track goal._id) {
             <div class="goal-card" [class.goal-card--done]="goal.isCompleted"
-              [style.--goal-color]="goal.color || '#00D4AA'">
+              role="button" tabindex="0"
+              [style.--goal-color]="goal.color || '#00D4AA'"
+              (click)="openContributionsDrill(goal)"
+              (keydown.enter)="openContributionsDrill(goal)">
 
               <!-- Color accent top bar -->
               <div class="goal-accent-bar" [style.background]="goal.isCompleted ? '#10B981' : (goal.color || '#00D4AA')"></div>
@@ -172,22 +253,32 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
                 }
               </div>
 
+              <!-- On-track hint -->
+              @if (monthlyNeeded(goal); as need) {
+                <div class="goal-track-hint">
+                  💡 Save <strong>{{ need | currencyFormat }}/mo</strong> to hit target on time
+                </div>
+              } @else if (!goal.isCompleted && daysRemaining(goal.deadline) <= 0) {
+                <div class="goal-track-hint goal-track-hint--warn">⚠ Deadline passed — adjust target or date</div>
+              }
+
               <!-- Actions -->
               <div class="goal-actions">
-                <button (click)="navigateToEdit(goal._id)" class="goal-action-btn" title="Edit">✏️</button>
+                <button (click)="$event.stopPropagation(); navigateToEdit(goal._id)" class="goal-action-btn" ftTip="Edit">✏️</button>
                 @if (!goal.isCompleted) {
-                  <button (click)="openContributeModal(goal)" class="goal-contribute-btn"
+                  <button (click)="$event.stopPropagation(); openContributeModal(goal)" class="goal-contribute-btn"
                     [style.background]="(goal.color || '#00D4AA') + '18'"
                     [style.border-color]="(goal.color || '#00D4AA') + '40'"
                     [style.color]="goal.color || '#00D4AA'">
                     + Contribute
                   </button>
                 }
-                <button (click)="confirmDelete(goal._id)" class="goal-action-btn" title="Delete">🗑</button>
+                <button (click)="$event.stopPropagation(); confirmDelete(goal._id)" class="goal-action-btn" ftTip="Delete">🗑</button>
               </div>
             </div>
           }
         </div>
+        }
       }
 
     </div>
@@ -202,6 +293,44 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
     }
 
     <style>
+      /* ══ CONTROLS ══ */
+      .gl-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+      .gl-controls-search { flex: 1; min-width: 220px; }
+      .gl-controls-right { display: flex; align-items: center; gap: 0.625rem; }
+      .gl-control-field { width: 160px; }
+      .gl-order-btn {
+        width: 42px; height: 42px; flex-shrink: 0;
+        border-radius: 0.875rem;
+        display: flex; align-items: center; justify-content: center;
+        border: 1.5px solid color-mix(in srgb, ${ACCENT} 18%, transparent);
+        background: var(--color-surface);
+        color: ${ACCENT}; cursor: pointer;
+        transition: border-color 0.2s ease, transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s ease;
+      }
+      .gl-order-btn:hover {
+        border-color: color-mix(in srgb, ${ACCENT} 40%, transparent);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 16px color-mix(in srgb, ${ACCENT} 14%, transparent);
+      }
+      @media (max-width: 640px) {
+        .gl-controls-right { width: 100%; }
+        .gl-control-field { flex: 1; width: auto; }
+      }
+      .gl-chips { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+      .gl-chip {
+        display: inline-flex; align-items: center; gap: 0.4rem;
+        padding: 0.3rem 0.7rem; border-radius: 9999px;
+        background: color-mix(in srgb, ${ACCENT} 10%, transparent);
+        border: 1px solid color-mix(in srgb, ${ACCENT} 28%, transparent);
+        color: ${ACCENT}; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+        transition: background 0.15s ease, transform 0.15s ease;
+      }
+      .gl-chip:hover { background: color-mix(in srgb, ${ACCENT} 18%, transparent); transform: translateY(-1px); }
+      .gl-chip-x { font-size: 0.95rem; line-height: 1; opacity: 0.8; }
+      .gl-chip-clear { font-size: 0.78rem; font-weight: 600; color: var(--color-text-muted); background: none; border: none; cursor: pointer; padding: 0.3rem 0.4rem; }
+      .gl-chip-clear:hover { color: var(--color-text-primary); }
+      .gl-chip-count { margin-left: auto; font-size: 0.78rem; color: var(--color-text-muted); }
+
       /* ══ GOALS GRID ══ */
       .goals-grid {
         display: grid;
@@ -219,6 +348,8 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
         flex-direction: column;
         gap: 0.875rem;
         overflow: hidden;
+        cursor: pointer;
+        text-align: left;
         transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1),
                     box-shadow 0.25s ease,
                     border-color 0.25s ease;
@@ -228,6 +359,7 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
         box-shadow: 0 12px 40px rgba(0,0,0,0.18);
         border-color: color-mix(in srgb, var(--goal-color, #00D4AA) 30%, transparent);
       }
+      .goal-card:focus-visible { outline: 2px solid var(--goal-color, #00D4AA); outline-offset: 2px; }
       .goal-card--done:hover { border-color: rgba(16,185,129,0.35) !important; }
 
       .goal-accent-bar {
@@ -261,6 +393,19 @@ import { Goal, ConfirmDialogConfig } from '../../../shared/types/index';
       .goal-progress-row { display: flex; align-items: center; justify-content: space-between; }
       .goal-pct { font-size: 0.75rem; font-weight: 700; }
       .goal-to-go { font-size: 0.75rem; color: var(--color-text-muted); }
+
+      .goal-track-hint {
+        font-size: 0.72rem; color: var(--color-text-muted);
+        background: color-mix(in srgb, ${ACCENT} 7%, transparent);
+        border: 1px solid color-mix(in srgb, ${ACCENT} 16%, transparent);
+        border-radius: 0.625rem; padding: 0.35rem 0.6rem;
+      }
+      .goal-track-hint strong { color: var(--color-text-primary); }
+      .goal-track-hint--warn {
+        background: rgba(245,158,11,0.08);
+        border-color: rgba(245,158,11,0.25);
+        color: #b45309;
+      }
 
       .goal-actions { display: flex; align-items: center; gap: 6px; padding-top: 0.5rem; border-top: 1px solid var(--color-border); }
       .goal-action-btn {
@@ -312,7 +457,10 @@ export class GoalsListComponent implements OnInit {
   private readonly goalService = inject(GoalService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly drill = inject(DrillDownService);
   private readonly currencyPipe = inject(CurrencyFormatPipe);
+
+  readonly accent = ACCENT;
 
   readonly goals = signal<Goal[]>([]);
   readonly isLoading = signal(false);
@@ -321,7 +469,26 @@ export class GoalsListComponent implements OnInit {
   readonly contributingGoal = signal<Goal | null>(null);
   readonly isSaving = signal(false);
 
+  // ── List controls ──
+  readonly search = signal('');
+  readonly statusFilter = signal('');
+  readonly sortBy = signal('progress');
+  readonly sortOrder = signal<'asc' | 'desc'>('desc');
+
+  readonly statusOptions: SelectOption[] = [
+    { value: 'active', label: 'Active', icon: '🎯' },
+    { value: 'completed', label: 'Completed', icon: '✅' },
+  ];
+  readonly sortOptions: SelectOption[] = [
+    { value: 'progress', label: 'Progress' },
+    { value: 'targetAmount', label: 'Target' },
+    { value: 'currentAmount', label: 'Saved' },
+    { value: 'deadline', label: 'Deadline' },
+    { value: 'title', label: 'Name' },
+  ];
+
   contributeAmount: number | null = null;
+  contributeNote = '';
   private goalToDelete: string | null = null;
 
   readonly deleteConfig: ConfirmDialogConfig = {
@@ -337,6 +504,33 @@ export class GoalsListComponent implements OnInit {
   readonly totalNeeded = computed(() =>
     this.goals().filter(g => !g.isCompleted).reduce((s, g) => s + (g.targetAmount - g.currentAmount), 0)
   );
+
+  readonly viewGoals = computed<Goal[]>(() => {
+    let list = [...this.goals()];
+    const q = this.search().trim().toLowerCase();
+    if (q) list = list.filter(g => g.title.toLowerCase().includes(q));
+
+    const st = this.statusFilter();
+    if (st === 'active') list = list.filter(g => !g.isCompleted);
+    else if (st === 'completed') list = list.filter(g => g.isCompleted);
+
+    const key = this.sortBy();
+    const dir = this.sortOrder() === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      if (key === 'title') {
+        return a.title.toLowerCase() < b.title.toLowerCase() ? -dir : a.title.toLowerCase() > b.title.toLowerCase() ? dir : 0;
+      }
+      if (key === 'deadline') {
+        const av = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        const bv = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        return (av - bv) * dir;
+      }
+      const av = key === 'progress' ? this.goalProgress(a) : (a as unknown as Record<string, number>)[key] ?? 0;
+      const bv = key === 'progress' ? this.goalProgress(b) : (b as unknown as Record<string, number>)[key] ?? 0;
+      return (av - bv) * dir;
+    });
+    return list;
+  });
 
   readonly bannerKpis = computed<BannerKpi[]>(() => {
     if (this.isLoading() || this.goals().length === 0) return [];
@@ -372,12 +566,59 @@ export class GoalsListComponent implements OnInit {
   }
 
   daysRemaining(deadline: string): number {
+    if (!deadline) return 1;
     const diff = new Date(deadline).getTime() - Date.now();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   }
 
+  /** Monthly amount needed to reach target by the deadline (null when N/A). */
+  monthlyNeeded(goal: Goal): number | null {
+    if (goal.isCompleted) return null;
+    const remaining = goal.targetAmount - goal.currentAmount;
+    if (remaining <= 0) return null;
+    const days = this.daysRemaining(goal.deadline);
+    if (days <= 0) return null;
+    const months = Math.max(1, days / 30);
+    return remaining / months;
+  }
+
   formatDate(dateStr: string): string {
+    if (!dateStr) return 'No deadline';
     return new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  // ── Controls ──
+  toggleSortOrder(): void { this.sortOrder.update(o => (o === 'asc' ? 'desc' : 'asc')); }
+  clearFilters(): void { this.search.set(''); this.statusFilter.set(''); }
+  statusLabel(value: string): string { return this.statusOptions.find(o => o.value === value)?.label ?? value; }
+
+  // ── Drill-down: goal → its contribution log ──
+  private contributionRow = (c: GoalContribution): DrillRow => ({
+    _id: c._id,
+    title: c.note?.trim() || 'Contribution',
+    amount: c.amount,
+    date: c.date,
+    glyph: '💰',
+    tone: ACCENT,
+  });
+
+  openContributionsDrill(goal: Goal): void {
+    this.drill.open({
+      title: `${goal.title} · contributions`,
+      subtitle: `${this.currencyPipe.transform(goal.currentAmount)} of ${this.currencyPipe.transform(goal.targetAmount)} saved`,
+      tone: 'teal',
+      totalLabel: 'Total contributed',
+      hasPeriod: false,
+      sorts: [
+        { value: 'date', label: 'Date' },
+        { value: 'amount', label: 'Amount' },
+      ],
+      defaultSort: 'date',
+      fetch: params => this.goalService.getContributions(goal._id, params).pipe(
+        map(res => ({ items: res.items.map(this.contributionRow), pagination: res.pagination, summary: res.summary }))),
+      onRowClick: () => this.openContributeModal(goal),
+      emptyText: 'No contributions logged yet — add one to start the history',
+    });
   }
 
   navigateToAdd(): void {
@@ -391,6 +632,7 @@ export class GoalsListComponent implements OnInit {
   openContributeModal(goal: Goal): void {
     this.contributingGoal.set(goal);
     this.contributeAmount = null;
+    this.contributeNote = '';
     this.showContributeModal.set(true);
   }
 
@@ -402,7 +644,8 @@ export class GoalsListComponent implements OnInit {
   onContribute(): void {
     if (!this.contributingGoal() || !this.contributeAmount) return;
     this.isSaving.set(true);
-    this.goalService.contributeToGoal(this.contributingGoal()!._id, this.contributeAmount).subscribe({
+    const note = this.contributeNote.trim();
+    this.goalService.contributeToGoal(this.contributingGoal()!._id, this.contributeAmount, note || undefined).subscribe({
       next: updatedGoal => {
         this.toast.success(`Contribution added! ${updatedGoal.isCompleted ? '🎉 Goal completed!' : ''}`);
         this.closeContributeModal();

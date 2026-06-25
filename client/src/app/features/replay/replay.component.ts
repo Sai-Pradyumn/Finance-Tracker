@@ -1,13 +1,19 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { NgClass, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, Observable } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { AuthService } from '../../core/services/auth.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { DashboardAnalytics, Expense, EXPENSE_CATEGORIES } from '../../shared/types/index';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { DashboardAnalytics, Expense, EXPENSE_CATEGORIES, ListResult } from '../../shared/types/index';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'amount' };
+const DRILL_SORTS = [{ value: 'amount', label: 'Amount' }, { value: 'date', label: 'Date' }];
 
 interface ReplayCard {
   id: string;
@@ -20,6 +26,8 @@ interface ReplayCard {
   badge?: string;
   badgeColor?: string;
   isAchievement?: boolean;
+  /** drill target when the card is clicked */
+  drill?: { kind: 'all' | 'category'; categoryId?: string };
 }
 
 interface ReplayMoment {
@@ -29,12 +37,14 @@ interface ReplayMoment {
   category: string;
   icon: string;
   type: 'peak' | 'saving' | 'mistake' | 'streak';
+  /** category to drill into when the moment is clicked (absent for pure achievements) */
+  categoryId?: string;
 }
 
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe],
+  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -97,7 +107,10 @@ interface ReplayMoment {
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           @for (card of replayCards(); track card.id) {
             <div class="relative rounded-2xl overflow-hidden p-6 transition-all duration-200 hover:scale-[1.02]"
-              [style.background]="card.gradient">
+              [style.background]="card.gradient"
+              [style.cursor]="card.drill ? 'pointer' : 'default'"
+              [ftTip]="card.drill ? 'See the records behind this' : ''"
+              (click)="onCardClick(card)">
               <div class="absolute top-0 right-0 w-32 h-32 rounded-full pointer-events-none opacity-20"
                 style="background: rgba(255,255,255,0.3); transform: translate(30%, -30%); filter: blur(20px);"></div>
 
@@ -143,7 +156,10 @@ interface ReplayMoment {
               @for (moment of moments(); track moment.date) {
                 <div class="flex items-center gap-4 p-4 rounded-xl transition-all duration-200"
                   [style.background]="moment.type === 'peak' ? 'rgba(239,68,68,0.08)' : moment.type === 'saving' ? 'rgba(16,185,129,0.08)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.08)' : 'rgba(139,92,246,0.08)'"
-                  [style.border]="'1px solid ' + (moment.type === 'peak' ? 'rgba(239,68,68,0.2)' : moment.type === 'saving' ? 'rgba(16,185,129,0.2)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.2)' : 'rgba(139,92,246,0.2)')">
+                  [style.border]="'1px solid ' + (moment.type === 'peak' ? 'rgba(239,68,68,0.2)' : moment.type === 'saving' ? 'rgba(16,185,129,0.2)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.2)' : 'rgba(139,92,246,0.2)')"
+                  [style.cursor]="moment.categoryId ? 'pointer' : 'default'"
+                  [ftTip]="moment.categoryId ? 'See this category’s expenses' : ''"
+                  (click)="onMomentClick(moment)">
                   <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl"
                     [style.background]="moment.type === 'peak' ? 'rgba(239,68,68,0.15)' : moment.type === 'saving' ? 'rgba(16,185,129,0.15)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.15)' : 'rgba(139,92,246,0.15)'">
                     {{ moment.icon }}
@@ -191,7 +207,8 @@ interface ReplayMoment {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @for (cat of topCategories(); track cat.categoryId) {
-              <div class="flex items-center gap-3 p-3 rounded-xl" style="background: var(--color-bg-secondary);">
+              <div class="flex items-center gap-3 p-3 rounded-xl" style="background: var(--color-bg-secondary); cursor: pointer;"
+                (click)="openCategoryDrill(cat.categoryId)" ftTip="See every expense in this category">
                 <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 text-lg"
                   [style.background]="catColor(cat.categoryId) + '20'">
                   {{ catIcon(cat.categoryId) }}
@@ -236,6 +253,7 @@ export class ReplayComponent implements OnInit {
   private readonly analytics = inject(AnalyticsService);
   private readonly expenseService = inject(ExpenseService);
   private readonly auth = inject(AuthService);
+  private readonly drill = inject(DrillDownService);
 
   isLoading = signal(true);
   dashboard = signal<DashboardAnalytics | null>(null);
@@ -295,6 +313,7 @@ export class ReplayComponent implements OnInit {
       subValue: `Out of ${this.fmt(d.monthlyIncome)} income`,
       icon: '💸',
       gradient: 'linear-gradient(135deg, #EF4444, #DC2626)',
+      drill: { kind: 'all' },
     });
 
     const saved = Math.max(d.monthlyIncome - d.monthlyExpenses, 0);
@@ -320,6 +339,7 @@ export class ReplayComponent implements OnInit {
         subValue: `${this.fmt(top.total)} · ${top.percentage?.toFixed(0) ?? 0}% of spend`,
         icon: EXPENSE_CATEGORIES.find(c => c.id === top.categoryId)?.icon ?? '📊',
         gradient: 'linear-gradient(135deg, #8B5CF6, #6D28D9)',
+        drill: { kind: 'category', categoryId: top.categoryId },
       });
     }
 
@@ -383,6 +403,7 @@ export class ReplayComponent implements OnInit {
         category: cat?.name ?? biggest.categoryId,
         icon: cat?.icon ?? '💰',
         type: 'peak',
+        categoryId: biggest.categoryId,
       });
     }
 
@@ -396,6 +417,7 @@ export class ReplayComponent implements OnInit {
         category: cat?.name ?? smallest.categoryId,
         icon: '🌿',
         type: 'saving',
+        categoryId: smallest.categoryId,
       });
     }
 
@@ -419,6 +441,7 @@ export class ReplayComponent implements OnInit {
         category: overBudget.categoryName,
         icon: '🚨',
         type: 'mistake',
+        categoryId: overBudget.categoryId,
       });
     }
 
@@ -456,5 +479,55 @@ export class ReplayComponent implements OnInit {
 
   catColor(id: string): string {
     return EXPENSE_CATEGORIES.find(c => c.id === id)?.color ?? '#6B7280';
+  }
+
+  // ── Drill-downs: every replay stat → the records behind it ──────────────────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = EXPENSE_CATEGORIES.find(c => c.id === e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  /** A category (Spending-DNA row / card / moment) → its expenses this month. */
+  openCategoryDrill(categoryId: string): void {
+    const cat = EXPENSE_CATEGORIES.find(c => c.id === categoryId);
+    const rows = this.expenses().filter(e => e.categoryId === categoryId).map(this.expenseRow);
+    this.drill.open({
+      title: `${cat?.name ?? categoryId} · this month`,
+      subtitle: this.currentMonth(),
+      tone: 'coral', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'amount', fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses', queryParams: { categoryId } },
+      emptyText: 'No expenses in this category this month',
+    });
+  }
+
+  /** "Total Spent" → every expense in the replay month. */
+  openAllDrill(): void {
+    const rows = this.expenses().map(this.expenseRow);
+    this.drill.open({
+      title: `All spending · ${this.currentMonth()}`,
+      subtitle: 'Your month, transaction by transaction',
+      tone: 'coral', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'amount', fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses' },
+      emptyText: 'No expenses this month',
+    });
+  }
+
+  onCardClick(card: ReplayCard): void {
+    if (!card.drill) return;
+    if (card.drill.kind === 'all') this.openAllDrill();
+    else if (card.drill.categoryId) this.openCategoryDrill(card.drill.categoryId);
+  }
+
+  onMomentClick(m: ReplayMoment): void {
+    if (m.categoryId) this.openCategoryDrill(m.categoryId);
   }
 }

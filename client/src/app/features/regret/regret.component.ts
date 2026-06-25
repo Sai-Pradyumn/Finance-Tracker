@@ -2,10 +2,13 @@ import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ExpenseService } from '../expenses/services/expense.service';
+import { UserStateService } from '../../core/services/user-state.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { Expense, EXPENSE_CATEGORIES, getCategoryById } from '../../shared/types/index';
+import { Expense, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const REGRET_KEY = 'regret-ratings';
 
 type Rating = 'worth' | 'regret';
 type FilterMode = 'all' | 'rated' | 'unrated' | 'regretted';
@@ -21,8 +24,6 @@ interface CategoryRegret {
   count: number;
   regretCount: number;
 }
-
-const LS_KEY = 'ft_regret';
 
 @Component({
   selector: 'app-regret',
@@ -248,6 +249,7 @@ const LS_KEY = 'ft_regret';
 })
 export class RegretComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
+  private readonly userState = inject(UserStateService);
 
   isLoading = signal(true);
   error = signal(false);
@@ -263,7 +265,10 @@ export class RegretComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.loadRatingsFromStorage();
+    this.userState.get<Record<string, Rating>>(REGRET_KEY).subscribe({
+      next: r => { if (r) this.ratings.set(r); },
+      error: () => { /* fresh user / offline — start unrated */ },
+    });
     this.load();
   }
 
@@ -291,23 +296,8 @@ export class RegretComponent implements OnInit {
     });
   }
 
-  private loadRatingsFromStorage(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        this.ratings.set(JSON.parse(raw) as Record<string, Rating>);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  private saveRatingsToStorage(): void {
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify(this.ratings()));
-    } catch {
-      // ignore
-    }
+  private persistRatings(): void {
+    this.userState.save(REGRET_KEY, this.ratings()).subscribe({ error: () => { /* best-effort */ } });
   }
 
   rate(expenseId: string, value: Rating): void {
@@ -320,7 +310,7 @@ export class RegretComponent implements OnInit {
     } else {
       this.ratings.set({ ...current, [expenseId]: value });
     }
-    this.saveRatingsToStorage();
+    this.persistRatings();
   }
 
   getCat = getCategoryById;

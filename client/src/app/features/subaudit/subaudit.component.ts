@@ -1,12 +1,16 @@
-import { Component, signal, computed, inject, OnInit } from '@angular/core';
+import { Component, signal, computed, inject, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { DecimalPipe, DatePipe, TitleCasePipe } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { UserStateService } from '../../core/services/user-state.service';
 import { SubscriptionService } from '../subscriptions/services/subscription.service';
 import { Subscription } from '../../shared/types/index';
 
-const LS_KEY = 'ft_sub_usage';
+/** Generic-state-store key for the per-subscription monthly usage map. */
+const USAGE_KEY = 'sub_usage';
 
 type ValueRating = 'excellent' | 'okay' | 'poor' | 'none';
 
@@ -44,7 +48,7 @@ function getRating(costPerUse: number, uses: number): ValueRating {
 @Component({
   selector: 'app-subaudit',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, DatePipe, TitleCasePipe, CurrencyFormatPipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, TitleCasePipe, CurrencyFormatPipe, TooltipDirective],
   styles: [`
     /* ── Banner ──────────────────────────────────────────────── */
     .sa-banner-wrap { position: relative; border-radius: 1.5rem; z-index: 2; }
@@ -150,6 +154,18 @@ function getRating(costPerUse: number, uses: number): ValueRating {
       font-weight: 800;
       font-size: 1.125rem;
     }
+    .sa-crosslink {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #7C3AED;
+      background: rgba(124,58,237,0.08);
+      border: 1px solid rgba(124,58,237,0.18);
+      border-radius: 99px;
+      padding: 0.1rem 0.5rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .sa-crosslink:hover { background: rgba(124,58,237,0.16); border-color: rgba(124,58,237,0.4); }
 
     /* ── Usage controls ──────────────────────────────────────── */
     .sa-usage-row {
@@ -348,6 +364,9 @@ function getRating(costPerUse: number, uses: number): ValueRating {
                     @if (item.sub.nextBillingDate) {
                       <span style="font-size: 0.72rem; color: var(--color-text-muted);">Next: {{ item.sub.nextBillingDate | date:'d MMM' }}</span>
                     }
+                    <button class="sa-crosslink" (click)="openInSubscriptions(item.sub)" ftTip="Open this subscription in the Subscriptions workspace">
+                      ↗ Subscription
+                    </button>
                   </div>
                 </div>
 
@@ -441,9 +460,13 @@ function getRating(costPerUse: number, uses: number): ValueRating {
     </div>
   `,
 })
-export class SubauditComponent implements OnInit {
+export class SubauditComponent implements OnInit, OnDestroy {
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly toast               = inject(ToastService);
+  private readonly userState           = inject(UserStateService);
+  private readonly router              = inject(Router);
+
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly RATING_META = RATING_META;
   readonly ratingKeys  = Object.keys(RATING_META) as ValueRating[];
@@ -523,14 +546,35 @@ export class SubauditComponent implements OnInit {
     this.setUsage(subId, Math.max(0, current + delta));
   }
 
+  /** Cross-link: open this subscription pre-filtered in the Subscriptions list. */
+  openInSubscriptions(sub: Subscription): void {
+    this.router.navigate(['/subscriptions'], { queryParams: { q: sub.name } });
+  }
+
+  /** Debounce rapid +/- and keystroke edits into a single backend write. */
   private persistUsage(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify(this.usage()));
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => this.flushUsage(), 600);
+  }
+
+  private flushUsage(): void {
+    this.persistTimer = null;
+    this.userState.save(USAGE_KEY, this.usage()).subscribe({
+      error: () => this.toast.error('Could not save usage — please retry.'),
+    });
   }
 
   private loadUsage(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) this.usage.set(JSON.parse(raw));
-    } catch {}
+    this.userState.get<Record<string, number>>(USAGE_KEY).subscribe({
+      next: (map) => { if (map) this.usage.set(map); },
+      error: () => { /* first-run / offline: keep empty map */ },
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.flushUsage();
+    }
   }
 }

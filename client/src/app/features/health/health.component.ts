@@ -1,7 +1,8 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { environment } from '../../../environments/environment';
 
 interface FinancialScore {
@@ -18,7 +19,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
 @Component({
   selector: 'app-health',
   standalone: true,
-  imports: [RouterLink, ProgressBarComponent],
+  imports: [RouterLink, ProgressBarComponent, TooltipDirective],
   template: `
     <div class="fh-page">
 
@@ -47,7 +48,8 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
       } @else {
 
         <!-- Hero score ring -->
-        <div class="fh-hero" [style.--grade-color]="gradeColor()">
+        <div class="fh-hero" [style.--grade-color]="gradeColor()" [style.cursor]="'pointer'"
+          (click)="go('/analytics')" ftTip="Open deep analytics">
           <div class="fh-ring-wrap">
             <svg class="fh-ring" width="180" height="180" viewBox="0 0 180 180">
               <!-- background track -->
@@ -80,7 +82,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
         </div>
 
         <div class="fh-metrics">
-          <div class="fh-metric">
+          <div class="fh-metric" style="cursor: pointer;" (click)="go('/income')" ftTip="See your income">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">💰</span>
               <span class="fh-metric__name">Savings Rate</span>
@@ -90,7 +92,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Higher savings rate = higher score. Aim for 20%+.</p>
           </div>
 
-          <div class="fh-metric">
+          <div class="fh-metric" style="cursor: pointer;" (click)="go('/budgets')" ftTip="Review your budgets">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">🎯</span>
               <span class="fh-metric__name">Budget Adherence</span>
@@ -100,7 +102,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Points deducted for each budget overspent.</p>
           </div>
 
-          <div class="fh-metric">
+          <div class="fh-metric" style="cursor: pointer;" (click)="go('/expenses')" ftTip="See your expenses">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">📉</span>
               <span class="fh-metric__name">Expense Growth</span>
@@ -110,7 +112,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Month-over-month expense growth vs last month.</p>
           </div>
 
-          <div class="fh-metric">
+          <div class="fh-metric" style="cursor: pointer;" (click)="go('/income')" ftTip="See your income history">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">📊</span>
               <span class="fh-metric__name">Income Stability</span>
@@ -224,11 +226,15 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
 })
 export class HealthComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
 
   readonly score     = signal<FinancialScore | null>(null);
   readonly isLoading = signal(true);
 
   readonly circumference = 2 * Math.PI * 72;
+
+  /** Cross-link a score factor to the workspace that drives it. */
+  go(route: string): void { this.router.navigate([route]); }
 
   ngOnInit(): void {
     this.http.get<ApiResp<FinancialScore>>(`${environment.apiUrl}/analytics/financial-score`).subscribe({

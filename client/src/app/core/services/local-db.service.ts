@@ -8,6 +8,11 @@ export type LocalStore = 'expenses' | 'income' | 'notes' | 'transfers' | 'budget
 
 const STORES: LocalStore[] = ['expenses', 'income', 'notes', 'transfers', 'budgets', 'goals'];
 
+/** The sync queue keys entities by endpoint string; for the synced set that string equals the store name. */
+export function storeForEntity(entityType: string): LocalStore | null {
+  return (STORES as string[]).includes(entityType) ? (entityType as LocalStore) : null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class LocalDbService {
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -58,6 +63,28 @@ export class LocalDbService {
         const tx = db.transaction(store, 'readwrite');
         const os = tx.objectStore(store);
         for (const item of items) os.put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      }))
+    );
+  }
+
+  /**
+   * Re-key a record after the server assigns its real id: read the temp-id row,
+   * write it back under the server id (merged with any server fields), drop the old.
+   */
+  remapId<T extends { _id: string }>(store: LocalStore, oldId: string, server: Partial<T> & { _id: string }): Observable<void> {
+    return from(
+      this.open().then(db => new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        const os = tx.objectStore(store);
+        const getReq = os.get(oldId);
+        getReq.onsuccess = () => {
+          const existing = (getReq.result as T | undefined) ?? ({} as T);
+          const merged = { ...existing, ...server, _id: server._id };
+          os.put(merged);
+          if (oldId !== server._id) os.delete(oldId);
+        };
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       }))

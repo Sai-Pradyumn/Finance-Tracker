@@ -2,31 +2,40 @@ import {
   Component, OnInit, OnDestroy, AfterViewInit,
   ViewChild, ElementRef, inject, signal, computed,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { NetworthService } from '../networth/networth.service';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { DashboardAnalytics, MonthlyTrend } from '../../shared/types/index';
+import { DashboardAnalytics, Expense, getCategoryById } from '../../shared/types/index';
 import { NetworthSummary } from '../networth/networth.service';
 
 Chart.register(...registerables);
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 interface VelocityPoint {
   label: string;
   netSavings: number;
   income: number;
   expenses: number;
+  year: number;
+  month: number;
 }
 
 @Component({
   selector: 'app-velocity',
   standalone: true,
   imports: [CurrencyFormatPipe],
+  styles: [`
+    .ft-vel-drill { cursor: pointer; transition: transform 150ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 150ms, border-color 150ms; }
+    .ft-vel-drill:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,0.08); border-color: #FF5C5C; }
+    .ft-vel-drill:focus-visible { outline: 2px solid #FF5C5C; outline-offset: 2px; }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -126,33 +135,33 @@ interface VelocityPoint {
         <!-- ── Best / Worst / Momentum stats ── -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
-          <div class="ft-card flex items-center gap-4">
+          <button type="button" class="ft-card ft-vel-drill flex items-center gap-4" style="text-align:left;width:100%;" (click)="openMonth(bestMonth())">
             <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
               style="background: rgba(16,185,129,0.12);">
               <span style="font-size: 1.25rem;">🚀</span>
             </div>
             <div>
-              <p style="font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 2px;">Best Month</p>
+              <p style="font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 2px;">Best Month →</p>
               <p style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; color: #10b981;">
                 {{ bestMonth()?.netSavings | currencyFormat }}
               </p>
               <p style="font-size: 0.6875rem; color: var(--color-text-muted);">{{ bestMonth()?.label }}</p>
             </div>
-          </div>
+          </button>
 
-          <div class="ft-card flex items-center gap-4">
+          <button type="button" class="ft-card ft-vel-drill flex items-center gap-4" style="text-align:left;width:100%;" (click)="openMonth(worstMonth())">
             <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
               style="background: rgba(255,92,92,0.12);">
               <span style="font-size: 1.25rem;">📉</span>
             </div>
             <div>
-              <p style="font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 2px;">Worst Month</p>
+              <p style="font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 2px;">Worst Month →</p>
               <p style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; color: #FF5C5C;">
                 {{ worstMonth()?.netSavings | currencyFormat }}
               </p>
               <p style="font-size: 0.6875rem; color: var(--color-text-muted);">{{ worstMonth()?.label }}</p>
             </div>
-          </div>
+          </button>
 
           <div class="ft-card flex items-center gap-4"
             [style.border]="'1.5px solid ' + classificationColor() + '40'">
@@ -224,6 +233,8 @@ export class VelocityComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private readonly analyticsService = inject(AnalyticsService);
   private readonly networthService = inject(NetworthService);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
 
   readonly loading = signal(true);
   private readonly dashboard = signal<DashboardAnalytics | null>(null);
@@ -251,6 +262,8 @@ export class VelocityComponent implements OnInit, AfterViewInit, OnDestroy {
       netSavings: income - t.total,
       income,
       expenses: t.total,
+      year: t.year,
+      month: t.month,
     }));
   });
 
@@ -337,6 +350,27 @@ export class VelocityComponent implements OnInit, AfterViewInit, OnDestroy {
     return `Your wealth velocity is stable at ₹${avg.toLocaleString('en-IN')}/month on average. Your best month was ₹${best?.netSavings?.toLocaleString('en-IN') ?? '—'} — identifying what drove that month can help you replicate it.`;
   });
 
+  // ── Drill-down: a month's velocity → the expenses that drove it ─────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary })));
+
+  openMonth(pt: VelocityPoint | null | undefined): void {
+    if (!pt) return;
+    const startDate = new Date(pt.year, pt.month - 1, 1).toISOString();
+    const endDate = new Date(pt.year, pt.month, 0, 23, 59, 59, 999).toISOString();
+    this.drill.open({
+      title: `${pt.label} · spending`, subtitle: `Drivers of this month's velocity`,
+      tone: 'coral', totalLabel: 'Spent', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchExpenses,
+      fullView: { route: '/expenses', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No expenses this month',
+    });
+  }
+
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   ngOnInit(): void {
@@ -407,6 +441,13 @@ export class VelocityComponent implements OnInit, AfterViewInit, OnDestroy {
       options: {
         responsive: true,
         interaction: { mode: 'index', intersect: false },
+        onClick: (_evt, els) => {
+          if (els.length) this.openMonth(this.velocityPoints()[els[0].index]);
+        },
+        onHover: (evt, els) => {
+          const t = evt.native?.target as HTMLElement | undefined;
+          if (t) t.style.cursor = els.length ? 'pointer' : 'default';
+        },
         plugins: {
           legend: { display: false },
           tooltip: {

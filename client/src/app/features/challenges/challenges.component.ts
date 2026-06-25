@@ -1,9 +1,15 @@
 import {
-  Component, OnInit, signal, computed, inject, HostListener
+  Component, OnInit, signal, computed, inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { UserStateService } from '../../core/services/user-state.service';
+
+interface ChallengesState {
+  challenges: ActiveChallenge[];
+  totalXp: number;
+}
 
 interface Challenge {
   id: string;
@@ -130,7 +136,7 @@ const CHALLENGE_LIBRARY: Challenge[] = [
   },
 ];
 
-const STORAGE_KEY = 'ft_challenges';
+const CHALLENGES_KEY = 'challenges';
 
 @Component({
   selector: 'app-challenges',
@@ -327,6 +333,8 @@ const STORAGE_KEY = 'ft_challenges';
   `,
 })
 export class ChallengesComponent implements OnInit {
+  private readonly userState = inject(UserStateService);
+
   readonly difficultyFilter = signal<'all' | 'easy' | 'medium' | 'hard'>('all');
   readonly celebrating = signal(false);
   readonly celebrationMsg = signal('');
@@ -360,8 +368,14 @@ export class ChallengesComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadState();
-    this.checkExpiredChallenges();
+    this.userState.get<ChallengesState>(CHALLENGES_KEY).subscribe({
+      next: state => {
+        this._activeChallenges.set(state?.challenges ?? []);
+        this._totalXp.set(state?.totalXp ?? 0);
+        this.checkExpiredChallenges();
+      },
+      error: () => { /* fresh user / offline — start with no active challenges */ },
+    });
   }
 
   startChallenge(c: Challenge): void {
@@ -462,20 +476,10 @@ export class ChallengesComponent implements OnInit {
     this.saveState(list.filter(c => c.status !== 'failed'));
   }
 
-  private loadState(): void {
-    try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-      this._activeChallenges.set(raw.challenges ?? []);
-      this._totalXp.set(raw.totalXp ?? 0);
-    } catch {}
-  }
-
   private saveState(challenges: ActiveChallenge[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        challenges,
-        totalXp: this._totalXp(),
-      }));
-    } catch {}
+    this.userState.save<ChallengesState>(CHALLENGES_KEY, {
+      challenges,
+      totalXp: this._totalXp(),
+    }).subscribe({ error: () => { /* best-effort persistence */ } });
   }
 }

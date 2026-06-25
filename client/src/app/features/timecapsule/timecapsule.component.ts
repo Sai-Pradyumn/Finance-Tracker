@@ -4,24 +4,9 @@ import { DecimalPipe, DatePipe } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
-
-interface Capsule {
-  id: string;
-  title: string;
-  message: string;
-  predictions: {
-    savingsTarget: number;
-    topGoal: string;
-    wishToStop: string;
-  };
-  createdAt: string;
-  unlockAt: string;
-  unlocked: boolean;
-}
+import { CapsuleService, Capsule } from './capsule.service';
 
 type LockDuration = 3 | 6 | 12;
-
-const LS_KEY = 'ft_timecapsule';
 
 @Component({
   selector: 'app-timecapsule',
@@ -148,7 +133,9 @@ const LS_KEY = 'ft_timecapsule';
           </div>
 
           <div class="flex gap-3 mt-5">
-            <button class="btn btn-primary" (click)="createCapsule()">🔒 Seal Capsule</button>
+            <button class="btn btn-primary" [disabled]="isSaving()" (click)="createCapsule()">
+              @if (isSaving()) { Sealing… } @else { 🔒 Seal Capsule }
+            </button>
             <button class="btn btn-ghost" (click)="cancelCreate()">Cancel</button>
           </div>
         </div>
@@ -165,9 +152,9 @@ const LS_KEY = 'ft_timecapsule';
         </div>
       }
 
-      @for (capsule of sortedCapsules(); track capsule.id) {
+      @for (capsule of sortedCapsules(); track capsule._id) {
         <div class="ft-card"
-             [class.capsule-reveal]="shouldAnimate(capsule.id)"
+             [class.capsule-reveal]="shouldAnimate(capsule._id)"
              [style.border]="isUnlocked(capsule) ? '1px solid rgba(34,197,94,0.35)' : '1px solid var(--color-border)'"
              [style.background]="isUnlocked(capsule) ? 'linear-gradient(135deg, rgba(34,197,94,0.04) 0%, transparent 100%)' : 'var(--color-surface)'">
 
@@ -261,7 +248,7 @@ const LS_KEY = 'ft_timecapsule';
 
           <!-- Delete button -->
           <div style="margin-top: 0.875rem; display: flex; justify-content: flex-end;">
-            <button (click)="deleteCapsule(capsule.id)"
+            <button (click)="deleteCapsule(capsule._id)"
               style="background: none; border: 1px solid var(--color-border); color: var(--color-text-muted); border-radius: 6px; padding: 0.25rem 0.625rem; cursor: pointer; font-size: 0.75rem;">
               Delete
             </button>
@@ -274,9 +261,11 @@ const LS_KEY = 'ft_timecapsule';
 })
 export class TimecapsuleComponent implements OnInit {
   private readonly toast = inject(ToastService);
+  private readonly capsuleService = inject(CapsuleService);
 
   capsules = signal<Capsule[]>([]);
   showCreate = false;
+  isSaving = signal(false);
   animateCapsuleIds = signal<Set<string>>(new Set());
 
   lockOptions: { months: LockDuration }[] = [{ months: 3 }, { months: 6 }, { months: 12 }];
@@ -299,34 +288,28 @@ export class TimecapsuleComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    this.checkUnlocks();
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) this.capsules.set(JSON.parse(raw));
-    } catch { /* ignore */ }
+    this.capsuleService.getCapsules().subscribe({
+      next: caps => { this.capsules.set(caps); this.checkUnlocks(); },
+      error: () => this.toast.error('Failed to load your capsules'),
+    });
   }
 
-  private save(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify(this.capsules()));
-  }
-
+  /** Mark any capsules that have crossed their unlock date — animate, toast, persist. */
   private checkUnlocks(): void {
     const now = new Date().toISOString().slice(0, 10);
-    let changed = false;
-    this.capsules.update(caps => caps.map(c => {
-      if (!c.unlocked && c.unlockAt <= now) {
-        changed = true;
-        this.animateCapsuleIds.update(s => new Set([...s, c.id]));
-        return { ...c, unlocked: true };
-      }
-      return c;
-    }));
-    if (changed) {
-      this.save();
-      this.toast.success('A time capsule has unlocked! 🎉');
+    const newlyUnlocked = this.capsules().filter(c => !c.unlocked && c.unlockAt <= now);
+    if (!newlyUnlocked.length) return;
+
+    this.capsules.update(caps => caps.map(c =>
+      newlyUnlocked.some(n => n._id === c._id) ? { ...c, unlocked: true } : c
+    ));
+    this.animateCapsuleIds.update(s => new Set([...s, ...newlyUnlocked.map(n => n._id)]));
+    this.toast.success('A time capsule has unlocked! 🎉');
+    for (const c of newlyUnlocked) {
+      this.capsuleService.markUnlocked(c._id).subscribe({ error: () => { /* will retry next load */ } });
     }
   }
 
@@ -363,25 +346,27 @@ export class TimecapsuleComponent implements OnInit {
     if (!this.form.title.trim()) { this.toast.error('Enter a title'); return; }
     if (!this.form.message.trim()) { this.toast.error('Write your letter'); return; }
     if (!this.form.predictions.topGoal.trim()) { this.toast.error('Enter your top financial goal'); return; }
+    if (this.isSaving()) return;
 
-    const createdAt = new Date().toISOString().slice(0, 10);
-    const unlockDate = new Date();
-    unlockDate.setMonth(unlockDate.getMonth() + this.form.lockMonths);
-    const unlockAt = unlockDate.toISOString().slice(0, 10);
-
-    const capsule: Capsule = {
-      id: crypto.randomUUID(),
+    this.isSaving.set(true);
+    this.capsuleService.create({
       title: this.form.title.trim(),
       message: this.form.message.trim(),
-      predictions: { ...this.form.predictions },
-      createdAt,
-      unlockAt,
-      unlocked: false,
-    };
-    this.capsules.update(cs => [capsule, ...cs]);
-    this.save();
-    this.cancelCreate();
-    this.toast.success('Time capsule sealed! 🔒');
+      predictions: {
+        savingsTarget: this.form.predictions.savingsTarget,
+        topGoal: this.form.predictions.topGoal.trim(),
+        wishToStop: this.form.predictions.wishToStop.trim(),
+      },
+      lockMonths: this.form.lockMonths,
+    }).subscribe({
+      next: capsule => {
+        this.capsules.update(cs => [capsule, ...cs]);
+        this.isSaving.set(false);
+        this.cancelCreate();
+        this.toast.success('Time capsule sealed! 🔒');
+      },
+      error: () => { this.isSaving.set(false); this.toast.error('Could not seal the capsule. Please try again.'); },
+    });
   }
 
   cancelCreate(): void {
@@ -395,9 +380,12 @@ export class TimecapsuleComponent implements OnInit {
   }
 
   deleteCapsule(id: string): void {
-    this.capsules.update(cs => cs.filter(c => c.id !== id));
+    const prev = this.capsules();
+    this.capsules.update(cs => cs.filter(c => c._id !== id));   // optimistic
     this.animateCapsuleIds.update(s => { const n = new Set(s); n.delete(id); return n; });
-    this.save();
-    this.toast.success('Capsule deleted');
+    this.capsuleService.remove(id).subscribe({
+      next: () => this.toast.success('Capsule deleted'),
+      error: () => { this.capsules.set(prev); this.toast.error('Could not delete that capsule'); },
+    });
   }
 }

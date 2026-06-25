@@ -1,9 +1,11 @@
-import { Component, signal, computed, inject, OnInit } from '@angular/core';
+import { Component, signal, computed, inject, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
+import { ToastService } from '../../core/services/toast.service';
+import { TaxStateService, TaxState } from './tax.service';
 
 interface TaxSection {
   id: string;
@@ -33,8 +35,6 @@ const NEW_REGIME_SLABS: TaxSlab[] = [
   { min: 1200001, max: 1500000, rate: 20, label: '20%' },
   { min: 1500001, max: Infinity, rate: 30, label: '30%' },
 ];
-
-const STORAGE_KEY = 'ft_tax_2025';
 
 @Component({
   selector: 'app-tax',
@@ -309,9 +309,12 @@ const STORAGE_KEY = 'ft_tax_2025';
     </style>
   `,
 })
-export class TaxComponent implements OnInit {
+export class TaxComponent implements OnInit, OnDestroy {
   readonly Infinity = Infinity;
   private readonly currencyPipe = inject(CurrencyFormatPipe);
+  private readonly taxService = inject(TaxStateService);
+  private readonly toast = inject(ToastService);
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly bannerKpis = computed<BannerKpi[]>(() => [
     { label: 'Taxable Income', value: this.currencyPipe.transform(this.taxableIncome()) ?? '' },
@@ -422,36 +425,53 @@ export class TaxComponent implements OnInit {
 
   ngOnInit(): void { this.load(); }
 
+  ngOnDestroy(): void {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.flush(); }
+  }
+
+  /** Debounce the many keystroke/regime changes into a single backend write. */
   save(): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      annualIncome: this.annualIncome,
-      hraReceived: this.hraReceived,
-      rentPaid: this.rentPaid,
-      homeLoanInterest: this.homeLoanInterest,
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.flush(), 600);
+  }
+
+  private snapshot(): TaxState {
+    return {
+      annualIncome: this.annualIncome || 0,
+      hraReceived: this.hraReceived || 0,
+      rentPaid: this.rentPaid || 0,
+      homeLoanInterest: this.homeLoanInterest || 0,
       regime: this.regime(),
-      sections80C: this.sections80C.map(s => ({ id: s.id, invested: s.invested })),
-      otherSections: this.otherSections.map(s => ({ id: s.id, invested: s.invested })),
-    }));
+      sections80C: this.sections80C.map(s => ({ id: s.id, invested: s.invested || 0 })),
+      otherSections: this.otherSections.map(s => ({ id: s.id, invested: s.invested || 0 })),
+    };
+  }
+
+  private flush(): void {
+    this.saveTimer = null;
+    this.taxService.saveState(this.snapshot()).subscribe({
+      error: () => this.toast.error('Could not save tax plan — please retry.'),
+    });
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      this.annualIncome     = data.annualIncome     ?? 0;
-      this.hraReceived      = data.hraReceived      ?? 0;
-      this.rentPaid         = data.rentPaid         ?? 0;
-      this.homeLoanInterest = data.homeLoanInterest ?? 0;
-      this.regime.set(data.regime ?? 'old');
-      for (const saved of (data.sections80C ?? [])) {
-        const found = this.sections80C.find(s => s.id === saved.id);
-        if (found) found.invested = saved.invested;
-      }
-      for (const saved of (data.otherSections ?? [])) {
-        const found = this.otherSections.find(s => s.id === saved.id);
-        if (found) found.invested = saved.invested;
-      }
-    } catch {}
+    this.taxService.getState().subscribe({
+      next: (data) => {
+        this.annualIncome     = data.annualIncome     ?? 0;
+        this.hraReceived      = data.hraReceived      ?? 0;
+        this.rentPaid         = data.rentPaid         ?? 0;
+        this.homeLoanInterest = data.homeLoanInterest ?? 0;
+        this.regime.set(data.regime ?? 'old');
+        for (const saved of (data.sections80C ?? [])) {
+          const found = this.sections80C.find(s => s.id === saved.id);
+          if (found) found.invested = saved.invested;
+        }
+        for (const saved of (data.otherSections ?? [])) {
+          const found = this.otherSections.find(s => s.id === saved.id);
+          if (found) found.invested = saved.invested;
+        }
+      },
+      error: () => { /* first run / offline: keep defaults */ },
+    });
   }
 }

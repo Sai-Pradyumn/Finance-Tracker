@@ -1,9 +1,16 @@
 import { Component, inject, signal, OnInit, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { Expense, getCategoryById } from '../../shared/types/index';
 import { environment } from '../../../environments/environment';
+
+const TXN_SORTS = [{ value: 'amount', label: 'Amount' }, { value: 'transactionDate', label: 'Date' }];
 
 interface TagStat { tag: string; total: number; count: number; avgAmount: number; percentage: number; }
 interface TagData { tags: TagStat[]; totalTagged: number; totalUntagged: number; }
@@ -12,7 +19,7 @@ interface ApiResp<T> { success: boolean; data: T; }
 @Component({
   selector: 'app-tags',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, ProgressBarComponent],
+  imports: [RouterLink, ProgressBarComponent, CurrencyFormatPipe, TooltipDirective],
   template: `
     <div class="tg-page">
 
@@ -85,15 +92,15 @@ interface ApiResp<T> { success: boolean; data: T; }
             <h2 class="tg-section-title">Spending by Tag</h2>
             <div class="tg-bars">
               @for (tag of displayTags(); track tag.tag) {
-                <div class="tg-bar-row">
+                <div class="tg-bar-row" style="cursor: pointer;" (click)="openTagDrill(tag.tag)" ftTip="See every expense with this tag">
                   <div class="tg-bar-label">
                     <span class="tg-bar-tag">#{{ tag.tag }}</span>
                     <span class="tg-bar-count">{{ tag.count }} tx</span>
                   </div>
                   <app-progress-bar [percentage]="tag.percentage" [color]="tagColor(tag.tag)" [showLabel]="false"></app-progress-bar>
                   <div class="tg-bar-amounts">
-                    <span class="tg-bar-total">{{ tag.total | currency:'USD':'symbol':'1.0-0' }}</span>
-                    <span class="tg-bar-avg">avg {{ tag.avgAmount | currency:'USD':'symbol':'1.0-0' }}</span>
+                    <span class="tg-bar-total">{{ tag.total | currencyFormat }}</span>
+                    <span class="tg-bar-avg">avg {{ tag.avgAmount | currencyFormat }}</span>
                   </div>
                 </div>
               }
@@ -156,7 +163,8 @@ interface ApiResp<T> { success: boolean; data: T; }
 
     /* Bars */
     .tg-bars { display: flex; flex-direction: column; gap: 10px; }
-    .tg-bar-row { display: grid; grid-template-columns: 160px 1fr 130px; align-items: center; gap: 12px; }
+    .tg-bar-row { display: grid; grid-template-columns: 160px 1fr 130px; align-items: center; gap: 12px; padding: 4px 6px; border-radius: 8px; transition: background 0.15s; }
+    .tg-bar-row:hover { background: var(--color-bg-secondary); }
     .tg-bar-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .tg-bar-tag { font-size: 0.875rem; font-weight: 600; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tg-bar-count { font-size: 0.6875rem; color: var(--color-text-muted); flex-shrink: 0; }
@@ -167,6 +175,8 @@ interface ApiResp<T> { success: boolean; data: T; }
 })
 export class TagsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
 
   readonly data      = signal<TagData | null>(null);
   readonly isLoading = signal(true);
@@ -189,6 +199,38 @@ export class TagsComponent implements OnInit {
     this.http.get<ApiResp<TagData>>(`${environment.apiUrl}/analytics/tags`).subscribe({
       next: r => { this.data.set(r.data); this.isLoading.set(false); },
       error: () => this.isLoading.set(false),
+    });
+  }
+
+  // ── Drill-down: a tag → every expense carrying it (last 6 months) ───────────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(
+      map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary }))
+    );
+
+  openTagDrill(tag: string): void {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth() - 6, 1).toISOString();
+    this.drill.open({
+      title: `#${tag} · expenses`,
+      subtitle: 'Last 6 months',
+      tone: 'coral',
+      totalLabel: 'Total tagged',
+      hasPeriod: true,
+      initialParams: { tags: tag, startDate: start, endDate: now.toISOString() },
+      sorts: TXN_SORTS,
+      defaultSort: 'amount',
+      fetch: this.fetchExpenses,
+      fullView: { route: '/expenses', queryParams: { tags: tag } },
+      emptyText: 'No expenses with this tag',
     });
   }
 

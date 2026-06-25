@@ -1,5 +1,6 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { NgClass, NgStyle, DecimalPipe, TitleCasePipe } from '@angular/common';
+import { DecimalPipe, TitleCasePipe } from '@angular/common';
+import { forkJoin } from 'rxjs';
 import { GamificationService, Achievement, Streak } from '../../core/services/gamification.service';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
@@ -400,14 +401,17 @@ export class GamificationComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.analyticsService.getDashboard().subscribe({
-      next: data => {
-        this.gamificationService.updateFromAnalytics(data);
+    // Load saved progress first, then fold today's analytics onto it — so a
+    // parallel analytics update can't clobber the server state with defaults.
+    forkJoin({
+      _state: this.gamificationService.load$(),
+      dashboard: this.analyticsService.getDashboard(),
+    }).subscribe({
+      next: ({ dashboard }) => {
+        this.gamificationService.updateFromAnalytics(dashboard);
         this.isLoading.set(false);
       },
-      error: () => {
-        this.isLoading.set(false);
-      },
+      error: () => this.isLoading.set(false),
     });
   }
 

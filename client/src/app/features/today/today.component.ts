@@ -1,16 +1,22 @@
 import {
   Component, OnInit, signal, computed, inject
 } from '@angular/core';
-import { CommonModule, CurrencyPipe, DatePipe, PercentPipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, Observable } from 'rxjs';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { BudgetService } from '../budgets/services/budget.service';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { SubscriptionService } from '../subscriptions/services/subscription.service';
 import { QuickCaptureService } from '../../core/services/quick-capture.service';
-import { Expense, BudgetStatus, Subscription } from '../../shared/types/index';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
+import { Expense, BudgetStatus, Subscription, ListResult, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 interface TodayTxn {
   _id: string;
@@ -50,7 +56,7 @@ const CATEGORY_ICONS: Record<string, string> = {
 @Component({
   selector: 'app-today',
   standalone: true,
-  imports: [CommonModule, RouterLink, ProgressBarComponent],
+  imports: [CommonModule, RouterLink, ProgressBarComponent, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -82,7 +88,7 @@ const CATEGORY_ICONS: Record<string, string> = {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger">
 
           <!-- Safe to spend -->
-          <div class="ft-card sm:col-span-1 animate-scale-in">
+          <div class="ft-card sm:col-span-1 animate-scale-in" style="cursor: pointer;" (click)="openMonthDrill()" ftTip="See this month's spending so far">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Safe to Spend Today</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace;" [style.color]="safeToSpendColor()">
               ₹{{ safeToSpend() | number:'1.0-0' }}
@@ -92,7 +98,7 @@ const CATEGORY_ICONS: Record<string, string> = {
           </div>
 
           <!-- Today spent -->
-          <div class="ft-card animate-scale-in">
+          <div class="ft-card animate-scale-in" style="cursor: pointer;" (click)="openTodayDrill()" ftTip="See today's transactions">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Spent Today</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
               ₹{{ todayTotal() | number:'1.0-0' }}
@@ -103,7 +109,7 @@ const CATEGORY_ICONS: Record<string, string> = {
           </div>
 
           <!-- This week -->
-          <div class="ft-card animate-scale-in">
+          <div class="ft-card animate-scale-in" style="cursor: pointer;" (click)="openWeekDrill()" ftTip="See this week's transactions">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">This Week</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
               ₹{{ thisWeekTotal() | number:'1.0-0' }}
@@ -118,8 +124,8 @@ const CATEGORY_ICONS: Record<string, string> = {
         <div class="ft-card animate-fade-in">
           <h3 class="text-sm font-semibold mb-4" style="color: var(--color-text-primary);">This Week vs Last Week</h3>
           <div class="flex items-end gap-2 h-32">
-            @for (bar of weekBars(); track bar.day) {
-              <div class="flex-1 flex flex-col items-center gap-1">
+            @for (bar of weekBars(); track bar.day; let i = $index) {
+              <div class="flex-1 flex flex-col items-center gap-1" style="cursor: pointer;" (click)="openDayDrill(i)" ftTip="See this day's transactions">
                 <!-- bars -->
                 <div class="flex items-end gap-0.5 w-full justify-center" style="height: 96px;">
                   <div class="w-[45%] rounded-t-md transition-all duration-500"
@@ -228,7 +234,7 @@ const CATEGORY_ICONS: Record<string, string> = {
             <h3 class="text-sm font-semibold mb-4" style="color: var(--color-text-primary);">Budget Status</h3>
             <div class="space-y-3 stagger">
               @for (b of budgetStatuses(); track b._id) {
-                <div>
+                <div style="cursor: pointer;" (click)="openCategoryDrill(b.categoryId)" ftTip="See this category's spending this month">
                   <div class="flex items-center justify-between mb-1">
                     <span class="text-sm font-medium capitalize" style="color: var(--color-text-secondary);">
                       {{ b.categoryId.replace('_', ' ') }}
@@ -254,6 +260,7 @@ export class TodayComponent implements OnInit {
   private readonly budgetService = inject(BudgetService);
   private readonly analyticsService = inject(AnalyticsService);
   private readonly subscriptionService = inject(SubscriptionService);
+  private readonly drill = inject(DrillDownService);
   readonly qc = inject(QuickCaptureService);
 
   readonly loading = signal(true);
@@ -430,6 +437,57 @@ export class TodayComponent implements OnInit {
       ...this.weekBars().map(b => Math.max(b.thisWeek, b.lastWeek)), 1
     );
     return Math.round((amount / max) * 88);
+  }
+
+  // ── Drill-downs: every figure → the transactions behind it ──────────────────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: CATEGORY_ICONS[e.categoryId] ?? cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  private openDrill(title: string, subtitle: string, expenses: Expense[], categoryId?: string): void {
+    this.drill.open({
+      title, subtitle, tone: 'coral', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'date', fetch: this.inMemoryFetch(expenses.map(this.expenseRow)),
+      fullView: { route: '/expenses', queryParams: categoryId ? { categoryId } : {} },
+      emptyText: 'No transactions here',
+    });
+  }
+
+  openTodayDrill(): void {
+    const today = new Date().toDateString();
+    this.openDrill("Today's transactions", this.todayLabel(),
+      this._todayExpenses().filter(e => new Date(e.transactionDate).toDateString() === today));
+  }
+
+  openWeekDrill(): void {
+    const now = new Date(); const ws = new Date(now); ws.setDate(now.getDate() - now.getDay()); ws.setHours(0, 0, 0, 0);
+    this.openDrill('This week · spending', 'Since ' + ws.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
+      this._todayExpenses().filter(e => new Date(e.transactionDate) >= ws));
+  }
+
+  openMonthDrill(): void {
+    this.openDrill('This month · spending', 'Month to date', this._todayExpenses());
+  }
+
+  openDayDrill(dow: number): void {
+    const now = new Date(); const ws = new Date(now); ws.setDate(now.getDate() - now.getDay()); ws.setHours(0, 0, 0, 0);
+    const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow];
+    this.openDrill(`${dayName} · spending`, 'This week',
+      this._todayExpenses().filter(e => { const d = new Date(e.transactionDate); return d >= ws && d.getDay() === dow; }));
+  }
+
+  openCategoryDrill(categoryId: string): void {
+    const cat = getCategoryById(categoryId);
+    this.openDrill(`${cat?.name ?? categoryId.replace('_', ' ')} · this month`, 'Month to date',
+      this._todayExpenses().filter(e => e.categoryId === categoryId), categoryId);
   }
 
   ngOnInit(): void {

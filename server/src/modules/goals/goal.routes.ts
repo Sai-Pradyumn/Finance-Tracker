@@ -12,6 +12,7 @@ router.use(authMiddleware);
 router.get('/', goalController.list);
 router.post('/', validateBody(createGoalSchema), goalController.create);
 router.get('/:id', goalController.getById);
+router.get('/:id/contributions', goalController.contributions);
 router.patch('/:id', validateBody(updateGoalSchema), goalController.update);
 router.delete('/:id', goalController.remove);
 router.post('/:id/contribute', validateBody(contributeSchema), goalController.contribute);

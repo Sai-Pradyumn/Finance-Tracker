@@ -1,12 +1,18 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, Observable } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { AnalyticsService } from '../analytics/services/analytics.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { Expense, DashboardAnalytics, CategoryExpenseSummary, getCategoryById } from '../../shared/types/index';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { Expense, DashboardAnalytics, ListResult, getCategoryById } from '../../shared/types/index';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'amount' };
+const DRILL_SORTS = [{ value: 'amount', label: 'Amount' }, { value: 'date', label: 'Date' }];
 
 interface PastYearData {
   year: number;
@@ -32,7 +38,7 @@ interface DriftMetric {
 @Component({
   selector: 'app-archaeology',
   standalone: true,
-  imports: [DecimalPipe, DatePipe, SkeletonComponent, CurrencyFormatPipe],
+  imports: [DecimalPipe, DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -108,7 +114,7 @@ interface DriftMetric {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
           <!-- 1 Year Ago -->
-          <div class="ft-card">
+          <div class="ft-card" style="cursor: pointer;" (click)="openYearDrill(1)" ftTip="See all transactions from this window">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <p class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">1 Year Ago</p>
@@ -155,7 +161,7 @@ interface DriftMetric {
           </div>
 
           <!-- 2 Years Ago -->
-          <div class="ft-card">
+          <div class="ft-card" style="cursor: pointer;" (click)="openYearDrill(2)" ftTip="See all transactions from this window">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <p class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">2 Years Ago</p>
@@ -225,7 +231,7 @@ interface DriftMetric {
             </p>
             <div class="space-y-4">
               @for (m of driftMetrics(); track m.categoryId) {
-                <div>
+                <div style="cursor: pointer;" (click)="openPastCategoryDrill(m.categoryId)" ftTip="See last year's spending in this category">
                   <div class="flex items-center justify-between mb-1">
                     <div class="flex items-center gap-2">
                       <span class="text-base">{{ m.icon }}</span>
@@ -284,7 +290,8 @@ interface DriftMetric {
                       [style.background]="(getCat(item.categoryId)?.color ?? '#6B7280') + '30'"
                       [style.borderColor]="getCat(item.categoryId)?.color ?? '#6B7280'">
                     </div>
-                    <div class="p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary);">
+                    <div class="p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary); cursor: pointer;"
+                      (click)="openYearDrill(item.yearsAgo)" ftTip="See all transactions from that window">
                       <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
                           <span class="text-lg">{{ getCat(item.categoryId)?.icon ?? '📦' }}</span>
@@ -314,6 +321,7 @@ interface DriftMetric {
 export class ArchaeologyComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
   private readonly analyticsService = inject(AnalyticsService);
+  private readonly drill = inject(DrillDownService);
 
   isLoading = signal(true);
   error = signal(false);
@@ -481,6 +489,42 @@ export class ArchaeologyComponent implements OnInit {
     const total = this.driftMetrics().reduce((s, m) => s + Math.abs(m.drift), 0);
     return total / 2;
   });
+
+  // ── Drill-downs: unearthed figures → the past transactions behind them ──────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: cat?.icon ?? '📦', tone: '#8B5CF6',
+    };
+  };
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  private openDrill(title: string, subtitle: string, expenses: Expense[]): void {
+    this.drill.open({
+      title, subtitle, tone: 'violet', totalLabel: 'Total spent', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'amount', fetch: this.inMemoryFetch(expenses.map(this.expenseRow)),
+      fullView: { route: '/expenses' },
+      emptyText: 'No transactions in this window',
+    });
+  }
+
+  /** A past year's "on this day" window → every transaction in it. */
+  openYearDrill(yearsBack: number): void {
+    const exps = yearsBack === 1 ? this.yearAgoExpenses() : this.twoYearsAgoExpenses();
+    const year = this.todayYear - yearsBack;
+    this.openDrill(`Around this date · ${year}`, `±3 days · ${exps.length} transactions`, exps);
+  }
+
+  /** A drift category → its transactions from a year ago (the "then" side). */
+  openPastCategoryDrill(categoryId: string): void {
+    const cat = getCategoryById(categoryId);
+    this.openDrill(`${cat?.name ?? categoryId} · ${this.todayYear - 1}`, 'A year ago, around this date',
+      this.yearAgoExpenses().filter(e => e.categoryId === categoryId));
+  }
 
   timelineItems = computed(() => {
     const y1 = (this.yearAgoExpenses() ?? []).map(e => ({ ...e, yearsAgo: 1 }));

@@ -54,6 +54,31 @@ async function sendMail(opts: MailOptions): Promise<boolean> {
   }
 }
 
+export async function sendVerificationEmail(to: string, verifyUrl: string): Promise<boolean> {
+  return sendMail({
+    to,
+    subject: 'Verify your Finance Tracker email',
+    text:
+      `Welcome to Finance Tracker!\n\n` +
+      `Confirm your email address using this link (valid for 24 hours):\n${verifyUrl}\n\n` +
+      `If you didn't create an account, you can safely ignore this email.`,
+    html: `
+      <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;color:#1f2937">
+        <h2 style="color:#10b981">Verify your email</h2>
+        <p>Welcome to Finance Tracker! Confirm your email address to secure your account.</p>
+        <p>
+          <a href="${verifyUrl}"
+             style="display:inline-block;padding:12px 20px;background:#10b981;color:#fff;
+                    text-decoration:none;border-radius:8px;font-weight:600">
+            Verify email
+          </a>
+        </p>
+        <p style="color:#6b7280;font-size:13px">This link is valid for 24 hours. If you didn't
+        create an account, you can safely ignore this email.</p>
+      </div>`,
+  });
+}
+
 export async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<boolean> {
   return sendMail({
     to,

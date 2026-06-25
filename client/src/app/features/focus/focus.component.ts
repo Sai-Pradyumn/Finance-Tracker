@@ -7,7 +7,11 @@ import { forkJoin } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { GoalService } from '../goals/services/goal.service';
 import { ExpenseService } from '../expenses/services/expense.service';
+import { UserStateService } from '../../core/services/user-state.service';
 import { DashboardAnalytics, Goal } from '../../shared/types/index';
+
+interface FocusSessionLog { date: string; durationSec: number; action: string; }
+const SESSIONS_KEY = 'focus_sessions';
 
 type SessionPhase = 'intro' | 'session' | 'complete';
 type SlideKey = 'balance' | 'leaks' | 'goals' | 'action';
@@ -57,6 +61,10 @@ const SESSION_SECONDS = 600; // 10 minutes
             10 minutes. No distractions. Just you and your money.
             Review where you are, spot the leaks, and leave with one clear action.
           </p>
+
+          @if (sessionCount() > 0) {
+            <p class="text-white/50 text-xs mb-6">🧘 {{ sessionCount() }} focus session{{ sessionCount() === 1 ? '' : 's' }} completed so far</p>
+          }
 
           <div class="flex flex-col gap-3 mb-8">
             @for (slide of slides; track slide.key) {
@@ -272,7 +280,7 @@ const SESSION_SECONDS = 600; // 10 minutes
           <h1 class="text-3xl font-extrabold text-white mb-2" style="font-family: 'Syne', sans-serif;">
             Session Complete
           </h1>
-          <p class="text-white/70 text-sm mb-2">{{ formatSessionTime() }} of focused financial clarity</p>
+          <p class="text-white/70 text-sm mb-2">{{ formatSessionTime() }} of focused financial clarity · session #{{ sessionCount() }}</p>
           <p class="text-white/80 text-sm mb-8 leading-relaxed">
             You've taken time to understand your finances. That awareness itself is a financial superpower.
           </p>
@@ -309,8 +317,11 @@ export class FocusComponent implements OnInit, OnDestroy {
   private readonly analyticsService = inject(AnalyticsService);
   private readonly goalService = inject(GoalService);
   private readonly expenseService = inject(ExpenseService);
+  private readonly userState = inject(UserStateService);
 
   readonly loading = signal(true);
+  readonly sessions = signal<FocusSessionLog[]>([]);
+  readonly sessionCount = computed(() => this.sessions().length);
   readonly phase = signal<SessionPhase>('intro');
   readonly currentSlide = signal(0);
   readonly timeRemaining = signal(SESSION_SECONDS);
@@ -433,7 +444,18 @@ export class FocusComponent implements OnInit, OnDestroy {
 
   completeSession(): void {
     this.endSession();
+    this.logSession();
     this.phase.set('complete');
+  }
+
+  /** Append the finished session to the persisted log (cross-device). */
+  private logSession(): void {
+    const durationSec = SESSION_SECONDS - this.timeRemaining();
+    if (durationSec < 5) return;
+    const entry: FocusSessionLog = { date: new Date().toISOString(), durationSec, action: this.oneActionTitle() };
+    const next = [entry, ...this.sessions()].slice(0, 50);
+    this.sessions.set(next);
+    this.userState.save(SESSIONS_KEY, next).subscribe({ error: () => { /* best-effort */ } });
   }
 
   endSession(): void {
@@ -458,7 +480,6 @@ export class FocusComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    const now = new Date();
     forkJoin({
       dashboard: this.analyticsService.getDashboard(),
       goals: this.goalService.getGoals(),
@@ -469,6 +490,11 @@ export class FocusComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
+    });
+
+    this.userState.get<FocusSessionLog[]>(SESSIONS_KEY).subscribe({
+      next: (s) => { if (s?.length) this.sessions.set(s); },
+      error: () => { /* first run / offline */ },
     });
   }
 

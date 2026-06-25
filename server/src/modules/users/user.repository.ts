@@ -11,7 +11,10 @@ export class UserRepository {
   }
 
   async findByEmailVerificationToken(token: string): Promise<IUser | null> {
-    return UserModel.findOne({ emailVerificationToken: token }).select('+emailVerificationToken');
+    return UserModel.findOne({
+      emailVerificationToken: token,
+      emailVerificationExpires: { $gt: new Date() },
+    }).select('+emailVerificationToken +emailVerificationExpires');
   }
 
   async findByPasswordResetToken(token: string): Promise<IUser | null> {

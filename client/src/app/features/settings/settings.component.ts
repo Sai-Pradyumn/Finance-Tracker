@@ -710,6 +710,23 @@ const TIMEZONES = [
                 </div>
               </div>
             }
+
+            <!-- Failed changes (dead-letter) -->
+            @if (storageSvc.failedCount() > 0) {
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.3);">
+                <span style="font-size:0.8rem;font-weight:600;color:#dc2626;">
+                  {{ storageSvc.failedCount() }} change{{ storageSvc.failedCount() !== 1 ? 's' : '' }} couldn't sync to the server
+                </span>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-secondary" style="padding:5px 12px;font-size:0.75rem;" (click)="retryFailedSync()">
+                    Retry
+                  </button>
+                  <button class="btn btn-secondary" style="padding:5px 12px;font-size:0.75rem;" (click)="discardFailedSync()">
+                    Discard
+                  </button>
+                </div>
+              </div>
+            }
           </div>
 
           <!-- Export -->
@@ -1118,20 +1135,33 @@ export class SettingsComponent implements OnInit {
     this.toast.info('Sync queue cleared');
   }
 
-  manualSync(): void {
+  async manualSync(): Promise<void> {
     const mode = this.storageSvc.mode();
     if (mode === 'server') return;
-    if (mode === 'local' || mode === 'hybrid') {
-      this.syncSvc.cloneServerToLocal()
-        .then(() => this.toast.success('Local cache refreshed from server'))
-        .catch((err: Error) => {
-          if (err?.message === 'LOW_STORAGE') {
-            this.toast.error('Not enough local storage — free up space and try again');
-          } else {
-            this.toast.error('Sync failed');
-          }
-        });
+    // In hybrid, push pending local changes up before pulling a fresh cache down.
+    if (mode === 'hybrid' && this.storageSvc.pendingCount() > 0) {
+      await this.syncSvc.flushQueue();
     }
+    this.syncSvc.cloneServerToLocal()
+      .then(() => this.toast.success('Local cache refreshed from server'))
+      .catch((err: Error) => {
+        if (err?.message === 'LOW_STORAGE') {
+          this.toast.error('Not enough local storage — free up space and try again');
+        } else {
+          this.toast.error('Sync failed');
+        }
+      });
+  }
+
+  retryFailedSync(): void {
+    this.storageSvc.retryFailed();
+    void this.syncSvc.flushQueue();
+    this.toast.info('Retrying failed changes…');
+  }
+
+  discardFailedSync(): void {
+    this.storageSvc.clearFailed();
+    this.toast.info('Discarded changes that could not sync');
   }
 
   checkStorage(): void {

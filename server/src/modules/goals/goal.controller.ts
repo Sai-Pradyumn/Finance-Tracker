@@ -59,9 +59,26 @@ export class GoalController {
 
   contribute = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const { amount } = req.body as { amount: number };
-      const goal = await goalService.contributeToGoal(req.user.userId, req.params['id'] ?? '', amount);
+      const { amount, note } = req.body as { amount: number; note?: string };
+      const goal = await goalService.contributeToGoal(req.user.userId, req.params['id'] ?? '', amount, note);
       sendSuccess(res, goal, 'Contribution added successfully');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotFoundError') {
+        sendError(res, ERROR_CODES.NOT_FOUND, error.message, HTTP_STATUS.NOT_FOUND);
+        return;
+      }
+      throw error;
+    }
+  });
+
+  contributions = asyncHandler(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const { items, pagination, summary } = await goalService.getContributions(
+        req.user.userId,
+        req.params['id'] ?? '',
+        req.query as Record<string, string | undefined>
+      );
+      sendSuccess(res, items, undefined, HTTP_STATUS.OK, pagination, summary);
     } catch (error) {
       if (error instanceof Error && error.name === 'NotFoundError') {
         sendError(res, ERROR_CODES.NOT_FOUND, error.message, HTTP_STATUS.NOT_FOUND);

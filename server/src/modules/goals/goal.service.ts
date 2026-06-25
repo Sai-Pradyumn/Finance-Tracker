@@ -53,14 +53,24 @@ export class GoalService {
     }
   }
 
-  async contributeToGoal(userId: string, goalId: string, amount: number): Promise<IGoal & { progress: GoalProgress }> {
-    const goal = await goalRepository.addContribution(userId, goalId, amount);
+  async contributeToGoal(userId: string, goalId: string, amount: number, note?: string): Promise<IGoal & { progress: GoalProgress }> {
+    const goal = await goalRepository.addContribution(userId, goalId, amount, note);
     if (!goal) {
       const error = new Error('Goal not found');
       error.name = 'NotFoundError';
       throw error;
     }
     return { ...goal.toObject(), progress: this.calculateProgress(goal) } as IGoal & { progress: GoalProgress };
+  }
+
+  async getContributions(userId: string, goalId: string, query: Record<string, string | undefined>) {
+    const goal = await goalRepository.findById(userId, goalId);
+    if (!goal) {
+      const error = new Error('Goal not found');
+      error.name = 'NotFoundError';
+      throw error;
+    }
+    return goalRepository.listContributions(userId, goalId, query);
   }
 
   calculateProgress(goal: IGoal): GoalProgress {

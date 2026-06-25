@@ -12,6 +12,8 @@ import { FormsModule } from '@angular/forms';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ToastService } from '../../core/services/toast.service';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { LifeEventService, PlannedEvent } from './lifeevent.service';
+import { GoalService } from '../goals/services/goal.service';
 
 // ── Life Events Catalogue ──
 interface LifeEventDef {
@@ -33,19 +35,6 @@ const LIFE_EVENTS: LifeEventDef[] = [
   { id: 'startup',     icon: '🚀', label: 'Start a Business',  minCost: 300000,   maxCost: 2000000,  description: 'Setup, working capital, marketing, team' },
   { id: 'retirement',  icon: '🌅', label: 'Early Retirement',  minCost: 10000000, maxCost: 30000000, description: 'Corpus for 25+ years at current lifestyle' },
 ];
-
-// ── Planned Event ──
-interface PlannedEvent {
-  id: string;
-  eventId: string;
-  targetDate: string;
-  customCost: number;
-  currentSaved: number;
-  monthlyContribution: number;
-  notes?: string;
-}
-
-const LS_KEY = 'ft_lifeevents';
 
 function uid(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -307,6 +296,8 @@ function uid(): string {
 })
 export class LifeeventsComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
+  private readonly lifeEventService = inject(LifeEventService);
+  private readonly goalService = inject(GoalService);
 
   readonly lifeEvents = LIFE_EVENTS;
 
@@ -354,18 +345,16 @@ export class LifeeventsComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {}
 
   private loadFromStorage(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        this._plannedEvents.set(JSON.parse(raw));
-      }
-    } catch {
-      this._plannedEvents.set([]);
-    }
+    this.lifeEventService.getState().subscribe({
+      next: (state) => this._plannedEvents.set(state.plannedEvents ?? []),
+      error: () => { /* first run / offline: keep empty */ },
+    });
   }
 
   private persist(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify(this._plannedEvents()));
+    this.lifeEventService.saveState({ plannedEvents: this._plannedEvents() }).subscribe({
+      error: () => this.toast.error('Could not save — please retry.'),
+    });
   }
 
   isAlreadyPlanned(eventId: string): boolean {
@@ -524,8 +513,21 @@ export class LifeeventsComponent implements OnInit, OnDestroy {
     return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   }
 
+  /** Convert a planned event into a real, tracked savings Goal. */
   addToSavingsGoal(pe: PlannedEvent): void {
     const ev = this.getEventDef(pe.eventId);
-    this.toast.success(`${ev?.label ?? 'Event'} added to savings goals`);
+    const deadline = /^\d{4}-\d{2}$/.test(pe.targetDate)
+      ? new Date(`${pe.targetDate}-01T00:00:00`).toISOString()
+      : pe.targetDate;
+    this.goalService.createGoal({
+      title: ev?.label ?? 'Life Event',
+      targetAmount: pe.customCost,
+      currentAmount: pe.currentSaved,
+      deadline,
+      icon: ev?.icon ?? '🎯',
+    }).subscribe({
+      next: () => this.toast.success(`${ev?.label ?? 'Event'} added to your savings goals`),
+      error: () => this.toast.error('Could not create goal — please retry.'),
+    });
   }
 }

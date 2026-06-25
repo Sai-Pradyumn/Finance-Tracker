@@ -14,6 +14,12 @@ export interface AiInsight {
   metric?: { label: string; value: string; change?: string; changePositive?: boolean };
   actionLabel?: string;
   actionRoute?: string;
+  /**
+   * When present, the insight can drill into the expenses behind it for the
+   * current month. An empty object drills into all of the month's expenses; a
+   * `categoryId` narrows it to that category.
+   */
+  drill?: { categoryId?: string };
 }
 
 export interface SavingsOpportunity {
@@ -99,6 +105,7 @@ export class AiCopilotService {
           body: `Your expenses rose by ${expenseChange.toFixed(0)}% compared to last month. You spent ${this.fmt(currentMonthFlow.expenses)} vs ${this.fmt(lastMonthFlow.expenses)} last month.`,
           icon: '📈',
           accentColor: '#EF4444',
+          drill: {},
           metric: {
             label: 'Month-over-month',
             value: `+${expenseChange.toFixed(0)}%`,
@@ -143,6 +150,7 @@ export class AiCopilotService {
           body: `${topCat.categoryName} accounts for ${topCat.percentage.toFixed(0)}% of your monthly spend — ${this.fmt(topCat.total)}. This dominates your budget.`,
           icon: '🔍',
           accentColor: '#8B5CF6',
+          drill: { categoryId: topCat.categoryId },
           metric: {
             label: topCat.categoryName,
             value: this.fmt(topCat.total),
@@ -168,6 +176,7 @@ export class AiCopilotService {
         body: `You're saving only ${savingsRate.toFixed(1)}% of your income. Financial experts recommend saving at least 20%. Try cutting discretionary spending to boost this.`,
         icon: '⚠️',
         accentColor: '#F59E0B',
+        drill: {},
         metric: {
           label: 'Current savings rate',
           value: `${savingsRate.toFixed(1)}%`,
@@ -194,6 +203,7 @@ export class AiCopilotService {
           body: `You've exceeded your ${b.categoryName} budget by ${this.fmt(b.spentAmount - b.budgetAmount)}. You've spent ${this.fmt(b.spentAmount)} against a budget of ${this.fmt(b.budgetAmount)}.`,
           icon: '🚨',
           accentColor: '#DC2626',
+          drill: { categoryId: b.categoryId },
           metric: {
             label: `${b.categoryName} budget`,
             value: `${b.percentage.toFixed(0)}%`,
@@ -214,6 +224,7 @@ export class AiCopilotService {
           body: `Your ${b.categoryName} budget is ${b.percentage.toFixed(0)}% used. Only ${this.fmt(b.budgetAmount - b.spentAmount)} remains for the rest of the month.`,
           icon: '⚡',
           accentColor: '#F59E0B',
+          drill: { categoryId: b.categoryId },
           metric: {
             label: `${b.categoryName} remaining`,
             value: this.fmt(b.budgetAmount - b.spentAmount),
@@ -319,6 +330,7 @@ export class AiCopilotService {
           body: `You spent ${this.fmt(foodDelivery.total)} on ${foodDelivery.categoryName} last month. That's ${foodDelivery.percentage.toFixed(0)}% of your expenses. Cooking more often could save ~${this.fmt(saving)}/month.`,
           icon: '🛵',
           accentColor: '#F97316',
+          drill: { categoryId: foodDelivery.categoryId },
           metric: {
             label: foodDelivery.categoryName,
             value: this.fmt(foodDelivery.total),
@@ -416,6 +428,7 @@ export class AiCopilotService {
         body: forecastMessage,
         icon: '🔮',
         accentColor: '#EF4444',
+        drill: {},
         metric: {
           label: 'Projected monthly spend',
           value: this.fmt(Math.round(projectedTotal)),

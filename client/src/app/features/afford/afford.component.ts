@@ -3,14 +3,20 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Router } from '@angular/router';
+import { forkJoin, of, Observable } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { SubscriptionService } from '../subscriptions/services/subscription.service';
 import { GoalService } from '../goals/services/goal.service';
 import { ExpenseService } from '../expenses/services/expense.service';
-import { DashboardAnalytics, Goal, Subscription } from '../../shared/types/index';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
+import { DashboardAnalytics, Goal, Subscription, Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 type AffordVerdict = 'comfortable' | 'risky' | 'unsafe' | null;
 
@@ -19,6 +25,8 @@ interface AffordFactor {
   label: string;
   value: string;
   impact: 'positive' | 'neutral' | 'negative';
+  /** when set, the factor row drills into the records that produced it */
+  drillKind?: 'burn';
 }
 
 interface GoalImpact {
@@ -34,7 +42,7 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
 @Component({
   selector: 'app-afford',
   standalone: true,
-  imports: [CommonModule, FormsModule, ProgressBarComponent],
+  imports: [CommonModule, FormsModule, ProgressBarComponent, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -121,7 +129,10 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
             <h3 class="text-sm font-bold mb-4" style="color: var(--color-text-primary);">Why this verdict?</h3>
             <div class="space-y-3 stagger">
               @for (factor of affordFactors(); track factor.label) {
-                <div class="flex items-center gap-3 py-2" style="border-bottom: 1px solid var(--color-border);">
+                <div class="flex items-center gap-3 py-2" style="border-bottom: 1px solid var(--color-border);"
+                  [style.cursor]="factor.drillKind ? 'pointer' : 'default'"
+                  [ftTip]="factor.drillKind ? 'See the expenses behind your burn rate' : ''"
+                  (click)="factor.drillKind === 'burn' ? openBurnDrill() : null">
                   <span class="text-lg flex-shrink-0">{{ factor.icon }}</span>
                   <div class="flex-1 min-w-0">
                     <div class="text-sm font-medium" style="color: var(--color-text-primary);">{{ factor.label }}</div>
@@ -142,6 +153,8 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
               <div class="space-y-3 stagger">
                 @for (g of goalImpacts(); track g.title) {
                   <div class="flex items-center gap-3 p-3 rounded-xl"
+                    style="cursor: pointer;"
+                    (click)="goToGoals()" ftTip="Open your goals"
                     [style.background]="g.daysDelay > 30 ? 'rgba(255,92,92,0.06)' : 'var(--color-bg)'"
                     [style.border]="'1px solid ' + (g.daysDelay > 30 ? 'rgba(255,92,92,0.2)' : 'var(--color-border)')">
                     <span class="text-xl flex-shrink-0">{{ g.icon }}</span>
@@ -236,6 +249,8 @@ export class AffordComponent implements OnInit {
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly goalService = inject(GoalService);
   private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
+  private readonly router = inject(Router);
 
   readonly loading = signal(true);
   readonly saved = signal(false);
@@ -250,6 +265,7 @@ export class AffordComponent implements OnInit {
   private readonly _goals = signal<Goal[]>([]);
   private readonly _upcomingBills = signal<Subscription[]>([]);
   private readonly _dailyBurn = signal(0);
+  private readonly _recentExpenses = signal<Expense[]>([]);
 
   onAmountChange(): void { this.amount.set(this.rawAmount ?? 0); this.saved.set(false); }
 
@@ -333,6 +349,7 @@ export class AffordComponent implements OnInit {
       label: 'Current daily burn rate',
       value: `₹${this._dailyBurn().toLocaleString('en-IN')}/day`,
       impact: this._dailyBurn() < (d.monthlyIncome / 40) ? 'positive' : 'negative',
+      drillKind: 'burn',
     });
 
     if (upcoming > 0) {
@@ -413,6 +430,33 @@ export class AffordComponent implements OnInit {
     return Math.round(safe * 0.2);
   });
 
+  // ── Cross-links & drill-down ───────────────────────────────────────────────
+  goToGoals(): void { this.router.navigate(['/goals']); }
+
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  /** Daily burn factor → the last 14 days of expenses that set it. */
+  openBurnDrill(): void {
+    this.drill.open({
+      title: 'Recent spending · last 14 days',
+      subtitle: 'What sets your daily burn rate',
+      tone: 'coral', totalLabel: 'Spent (14d)', hasPeriod: false,
+      sorts: DRILL_SORTS, defaultSort: 'date', fetch: this.inMemoryFetch(this._recentExpenses().map(this.expenseRow)),
+      fullView: { route: '/expenses' },
+      emptyText: 'No expenses in the last 14 days',
+    });
+  }
+
   logThisExpense(): void {
     this.saved.set(true);
     this.savedMessage.set('Navigating to add expense…');
@@ -451,6 +495,7 @@ export class AffordComponent implements OnInit {
         this._dashboard.set(dashboard);
         this._upcomingBills.set(bills);
         this._goals.set(goals);
+        this._recentExpenses.set(recent.items);
         const burn = Math.round(recent.items.reduce((s, e) => s + e.amount, 0) / 14);
         this._dailyBurn.set(burn);
         this.loading.set(false);

@@ -2,23 +2,27 @@ import {
   Component, inject, signal, computed, OnInit, OnDestroy, AfterViewInit,
   ElementRef, ViewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DecimalPipe, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { Observable, of } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 import { DebtService, Debt, DEBT_TYPES } from './debt.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { RawQuery } from '../../core/services/list-query.util';
+import { ListResult, ListSummary } from '../../shared/types/index';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-debt',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, CurrencyFormatPipe, SkeletonComponent, ProgressBarComponent, BannerHeroComponent],
+  imports: [ReactiveFormsModule, DatePipe, CurrencyFormatPipe, SkeletonComponent, ProgressBarComponent, BannerHeroComponent, TooltipDirective],
   providers: [CurrencyFormatPipe],
   template: `
     <div class="ft-page stagger">
@@ -225,7 +229,10 @@ Chart.register(...registerables);
             </div>
           } @else {
             @for (debt of activeDebts(); track debt._id) {
-              <div class="ft-card ft-card-lift group" style="position:relative;">
+              <div class="ft-card ft-card-lift group" style="position:relative;cursor:pointer;"
+                role="button" tabindex="0"
+                (click)="openAmortizationDrill(debt)"
+                (keydown.enter)="openAmortizationDrill(debt)">
                 <div [style]="'position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:' + getDebtMeta(debt.type).color + ';box-shadow:0 0 0 3px ' + getDebtMeta(debt.type).color + '2e,0 0 10px ' + getDebtMeta(debt.type).color + '99;pointer-events:none;'"></div>
                 <div class="flex items-start justify-between gap-3 mb-4">
                   <div class="flex items-center gap-3">
@@ -239,23 +246,23 @@ Chart.register(...registerables);
                     </div>
                   </div>
                   <div class="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button (click)="openEditModal(debt)"
+                    <button (click)="$event.stopPropagation(); openEditModal(debt)"
                       class="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
-                      style="background:rgba(99,102,241,0.1);color:#6366F1;" title="Edit">
+                      style="background:rgba(99,102,241,0.1);color:#6366F1;" ftTip="Edit">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
                       </svg>
                     </button>
-                    <button (click)="markClosed(debt._id)"
+                    <button (click)="$event.stopPropagation(); markClosed(debt._id)"
                       class="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
-                      style="background:rgba(16,185,129,0.1);color:#10B981;" title="Mark Closed">
+                      style="background:rgba(16,185,129,0.1);color:#10B981;" ftTip="Mark Closed">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="20 6 9 17 4 12"/>
                       </svg>
                     </button>
-                    <button (click)="deleteDebt(debt._id)"
+                    <button (click)="$event.stopPropagation(); deleteDebt(debt._id)"
                       class="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
-                      style="background:rgba(239,68,68,0.1);color:#EF4444;" title="Delete">
+                      style="background:rgba(239,68,68,0.1);color:#EF4444;" ftTip="Delete">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
                       </svg>
@@ -291,8 +298,9 @@ Chart.register(...registerables);
                     [showLabel]="false"
                     size="sm"
                   />
-                  <div class="mt-1.5 text-[11px]" style="color:var(--color-text-muted);">
-                    Due on {{ debt.dueDay }}{{ ordinal(debt.dueDay) }} every month · Interest remaining: {{ debt.interestRemaining | currencyFormat }}
+                  <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px]" style="color:var(--color-text-muted);">
+                    <span>Due on {{ debt.dueDay }}{{ ordinal(debt.dueDay) }} every month · Interest remaining: {{ debt.interestRemaining | currencyFormat }}</span>
+                    <span class="debt-schedule-hint" style="color:#F59E0B;font-weight:600;white-space:nowrap;">View schedule →</span>
                   </div>
                 </div>
               </div>
@@ -445,13 +453,17 @@ Chart.register(...registerables);
 
     </div>
 
-    <style></style>
+    <style>
+      .debt-schedule-hint { opacity: 0; transform: translateX(-4px); transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.34,1.56,0.64,1); }
+      .group:hover .debt-schedule-hint { opacity: 1; transform: translateX(0); }
+    </style>
   `,
 })
 export class DebtComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly debtService = inject(DebtService);
   private readonly toast       = inject(ToastService);
   private readonly fb          = inject(FormBuilder);
+  private readonly drill       = inject(DrillDownService);
 
   readonly debts     = signal<Debt[]>([]);
   readonly isLoading = signal(true);
@@ -518,6 +530,81 @@ export class DebtComponent implements OnInit, OnDestroy, AfterViewInit {
 
   getDebtMeta(type: string) {
     return DEBT_TYPES.find(t => t.value === type) ?? { icon: '📋', color: '#64748B', label: type };
+  }
+
+  // ── Drill-down: loan → its amortization schedule (month-by-month payments) ──
+  private buildSchedule(debt: Debt): DrillRow[] {
+    const rows: DrillRow[] = [];
+    const monthlyRate = debt.interestRate / 100 / 12;
+    let balance = debt.outstandingAmount;
+    const base = new Date();
+    base.setDate(debt.dueDay);
+    if (base.getTime() < Date.now()) base.setMonth(base.getMonth() + 1);
+
+    for (let i = 0; i < 600 && balance > 0.5; i++) {
+      const interest = balance * monthlyRate;
+      let principalPortion = debt.emiAmount - interest;
+      if (principalPortion <= 0) break;                       // EMI can't cover interest
+      if (principalPortion > balance) principalPortion = balance;
+      const payment = principalPortion + interest;
+      balance -= principalPortion;
+      const date = new Date(base);
+      date.setMonth(base.getMonth() + i);
+      rows.push({
+        _id: String(i + 1),
+        title: `Payment ${i + 1}`,
+        amount: Math.round(payment),
+        date: date.toISOString(),
+        subtitle: `Principal ${this.currencyPipe.transform(Math.round(principalPortion))} · Interest ${this.currencyPipe.transform(Math.round(interest))} · Balance ${this.currencyPipe.transform(Math.round(balance))}`,
+        glyph: '📅',
+        tone: '#EF4444',
+      });
+    }
+    return rows;
+  }
+
+  private scheduleFetch(rows: DrillRow[]): (params: RawQuery) => Observable<ListResult<DrillRow>> {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => {
+      let list = rows;
+      const q = String(params['search'] ?? '').trim().toLowerCase();
+      if (q) list = list.filter(r => r.title.toLowerCase().includes(q) || (r.subtitle ?? '').toLowerCase().includes(q));
+
+      const sortBy = String(params['sortBy'] ?? 'date');
+      const dir = params['sortOrder'] === 'asc' ? 1 : -1;
+      list = [...list].sort((a, b) => sortBy === 'amount'
+        ? ((a.amount ?? 0) - (b.amount ?? 0)) * dir
+        : (Number(a._id) - Number(b._id)) * dir);
+
+      const total = list.length;
+      const values = list.map(r => r.amount ?? 0);
+      const sum = values.reduce((s, v) => s + v, 0);
+      const summary: ListSummary = {
+        sum, count: total,
+        avg: total ? sum / total : 0,
+        min: total ? Math.min(...values) : 0,
+        max: total ? Math.max(...values) : 0,
+      };
+
+      const limit = Number(params['limit'] ?? 20) || 20;
+      const page = Number(params['page'] ?? 1) || 1;
+      const start = (page - 1) * limit;
+      return of({ items: list.slice(start, start + limit), pagination: { total, page, limit, pages: Math.ceil(total / limit) || 0 }, summary });
+    };
+  }
+
+  openAmortizationDrill(debt: Debt): void {
+    const rows = this.buildSchedule(debt);
+    this.drill.open({
+      title: `${debt.lenderName} · payoff schedule`,
+      subtitle: `${this.currencyPipe.transform(debt.emiAmount)}/mo · ${debt.interestRate}% p.a. · ${rows.length} payment${rows.length === 1 ? '' : 's'} left`,
+      tone: 'coral',
+      totalLabel: 'Total remaining',
+      hasPeriod: false,
+      sorts: [{ value: 'date', label: 'Order' }, { value: 'amount', label: 'Payment' }],
+      defaultSort: 'date',
+      fetch: this.scheduleFetch(rows),
+      emptyText: rows.length === 0 ? 'EMI does not cover monthly interest — increase the EMI to make progress' : 'No scheduled payments',
+    });
   }
 
   isDueThisWeek(day: number): boolean {

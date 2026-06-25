@@ -4,10 +4,32 @@ import { CreateBudgetInput, UpdateBudgetInput } from './budget.validator';
 import { ExpenseRepository } from '../expenses/expense.repository';
 import { getCategoryName } from '../../constants/categories';
 import { getMonthDateRange } from '../../utils/date.utils';
-import { BudgetUtilization } from '../../types/index';
 
 const budgetRepository = new BudgetRepository();
 const expenseRepository = new ExpenseRepository();
+
+/**
+ * Per-budget status enriched with live spend. Mirrors the client `BudgetStatus`
+ * (a `Budget` plus computed fields), so the list view can edit/delete by `_id`
+ * and render real utilization — not just an anonymized utilization row.
+ */
+export interface BudgetStatusResult {
+  _id: string;
+  userId: string;
+  categoryId: string;
+  categoryName: string;
+  amount: number;
+  period: string;
+  month?: number;
+  year: number;
+  alertThreshold: number;
+  spentAmount: number;
+  utilization: number;
+  isOverBudget: boolean;
+  remainingAmount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export class BudgetService {
   async getBudgets(userId: string, year: number, month?: number): Promise<IBudget[]> {
@@ -58,7 +80,7 @@ export class BudgetService {
     }
   }
 
-  async getBudgetStatus(userId: string, year: number, month: number): Promise<BudgetUtilization[]> {
+  async getBudgetStatus(userId: string, year: number, month: number): Promise<BudgetStatusResult[]> {
     const budgets = await budgetRepository.findAll(userId, year, month);
     const { startDate, endDate } = getMonthDateRange(year, month);
     const categoryExpenses = await expenseRepository.getAnalyticsByCategory(userId, startDate, endDate);
@@ -68,15 +90,25 @@ export class BudgetService {
     );
 
     return budgets.map(budget => {
+      const b = budget.toObject();
       const spentAmount = expenseMap.get(budget.categoryId) ?? 0;
-      const percentage = budget.amount > 0 ? Math.round((spentAmount / budget.amount) * 100) : 0;
+      const utilization = budget.amount > 0 ? Math.round((spentAmount / budget.amount) * 100) : 0;
       return {
+        _id: String(b._id),
+        userId: String(b.userId),
         categoryId: budget.categoryId,
         categoryName: getCategoryName(budget.categoryId),
-        budgetAmount: budget.amount,
+        amount: budget.amount,
+        period: budget.period,
+        month: budget.month,
+        year: budget.year,
+        alertThreshold: budget.alertThreshold,
         spentAmount,
-        percentage,
+        utilization,
         isOverBudget: spentAmount > budget.amount,
+        remainingAmount: Math.max(0, budget.amount - spentAmount),
+        createdAt: b.createdAt,
+        updatedAt: b.updatedAt,
       };
     });
   }

@@ -3,7 +3,7 @@ import { Observable, map } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
-export type TrashItemType = 'expense' | 'income' | 'budget' | 'goal' | 'subscription' | 'debt' | 'networth' | 'transfer' | 'note';
+export type TrashItemType = 'expense' | 'income' | 'budget' | 'goal' | 'subscription' | 'debt' | 'networth' | 'transfer' | 'note' | 'investment';
 
 export interface TrashItem {
   _id: string;

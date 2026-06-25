@@ -4,15 +4,21 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
+import { Observable, of } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { ThemeService } from '../../core/services/theme.service';
-import { getCategoryById } from '../../shared/types/index';
+import { Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 Chart.register(...registerables);
 
@@ -31,6 +37,16 @@ interface MerchantStat {
   selector: 'app-merchants',
   standalone: true,
   imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, SkeletonComponent, BannerHeroComponent, ProgressBarComponent],
+  styles: [`
+    .ft-merchant-drill {
+      width: 100%; margin-bottom: 1rem; padding: 0.6rem 0.75rem;
+      border-radius: 0.75rem; border: 1px solid var(--color-border);
+      background: var(--color-bg); color: var(--color-text-secondary);
+      font-size: 0.8125rem; font-weight: 700; cursor: pointer;
+      transition: border-color 150ms, color 150ms, transform 150ms cubic-bezier(0.34,1.56,0.64,1);
+    }
+    .ft-merchant-drill:hover { border-color: #FF5C5C; color: #FF5C5C; transform: translateY(-1px); }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -203,6 +219,11 @@ interface MerchantStat {
                 </div>
               </div>
 
+              <!-- Drill into this merchant's transactions -->
+              <button type="button" class="ft-merchant-drill" (click)="openMerchantDrill(selectedMerchant()!)">
+                View all {{ selectedMerchant()!.count }} transaction{{ selectedMerchant()!.count !== 1 ? 's' : '' }} →
+              </button>
+
               <!-- Monthly breakdown mini-bars -->
               <div>
                 <div class="text-xs font-bold mb-2" style="color:var(--color-text-secondary);">Monthly Trend</div>
@@ -260,12 +281,14 @@ export class MerchantsComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
   private readonly toast          = inject(ToastService);
   private readonly themeService   = inject(ThemeService);
+  private readonly drill          = inject(DrillDownService);
 
   readonly isLoading       = signal(true);
   readonly period          = signal('3m');
   readonly searchQuery     = '';
   readonly selectedMerchant = signal<MerchantStat | null>(null);
   private rawMerchants     = signal<MerchantStat[]>([]);
+  private rawExpenses      = signal<Expense[]>([]);
 
   readonly periods = [
     { value: '1m', label: '1 Month' },
@@ -307,6 +330,35 @@ export class MerchantsComponent implements OnInit {
   getCatColor(id: string): string { return getCategoryById(id)?.color ?? '#6B7280'; }
   getCatIcon(id: string):  string { return getCategoryById(id)?.icon  ?? '📦'; }
 
+  // ── Drill-down: a merchant → exactly its transactions ───────────────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name,
+    glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  openMerchantDrill(m: MerchantStat): void {
+    const rows = this.rawExpenses()
+      .filter(e => (e.title?.trim() || 'Unknown') === m.name)
+      .map(this.expenseRow);
+    this.drill.open({
+      title: `${m.name} · transactions`,
+      subtitle: `${m.count} transaction${m.count !== 1 ? 's' : ''} in the selected window`,
+      tone: 'coral',
+      totalLabel: 'Total spent',
+      hasPeriod: false,
+      sorts: DRILL_SORTS,
+      defaultSort: 'amount',
+      fetch: this.inMemoryFetch(rows),
+      fullView: { route: '/expenses', queryParams: { search: m.name } },
+      emptyText: 'No transactions for this merchant',
+    });
+  }
+
   ngOnInit(): void { this.load(); }
 
   load(): void {
@@ -318,6 +370,7 @@ export class MerchantsComponent implements OnInit {
 
     this.expenseService.getExpenses({ limit: 500, startDate }).subscribe({
       next: result => {
+        this.rawExpenses.set(result.items);
         const map = new Map<string, MerchantStat>();
         const mnNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 

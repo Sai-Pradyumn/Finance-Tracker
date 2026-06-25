@@ -1,15 +1,19 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { IncomeService } from '../income/services/income.service';
+import { ExpenseService } from '../expenses/services/expense.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { Income, MonthlyTrend } from '../../shared/types/index';
+import { Income, Expense, MonthlyTrend, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+
+const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -29,6 +33,11 @@ interface MonthData {
   selector: 'app-parkinson',
   standalone: true,
   imports: [DecimalPipe, FormsModule, ProgressBarComponent],
+  styles: [`
+    .ft-savings-row { border-radius: 0.5rem; padding: 0.25rem 0.4rem; margin: 0 -0.4rem; cursor: pointer; transition: background 150ms; }
+    .ft-savings-row:hover { background: var(--color-bg-secondary); }
+    .ft-savings-row:focus-visible { outline: 2px solid #FF5C5C; outline-offset: 1px; }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -144,15 +153,17 @@ interface MonthData {
                 <!-- Bars side by side -->
                 <div class="flex items-end gap-0.5" style="height: 150px;">
                   <!-- Income bar -->
-                  <div class="rounded-t transition-all duration-700"
-                    style="width: 14px; background: #10B981;"
+                  <div class="rounded-t transition-all duration-700 hover:brightness-110"
+                    style="width: 14px; background: #10B981; cursor: pointer;"
                     [style.height.%]="barHeightPct(m.income)"
-                    [title]="m.label + ' Income: ' + m.income">
+                    (click)="openMonthIncome(m)"
+                    [title]="m.label + ' income — click to view'">
                   </div>
                   <!-- Expense bar -->
-                  <div class="rounded-t transition-all duration-700"
-                    [style]="'width: 14px; background: ' + (m.expense > m.income ? '#FF5C5C' : '#F59E0B') + '; height: ' + barHeightPct(m.expense) + '%;'"
-                    [title]="m.label + ' Spending: ' + m.expense">
+                  <div class="rounded-t transition-all duration-700 hover:brightness-110"
+                    [style]="'width: 14px; cursor: pointer; background: ' + (m.expense > m.income ? '#FF5C5C' : '#F59E0B') + '; height: ' + barHeightPct(m.expense) + '%;'"
+                    (click)="openMonthExpenses(m)"
+                    [title]="m.label + ' spending — click to view'">
                   </div>
                 </div>
 
@@ -185,7 +196,9 @@ interface MonthData {
           </h3>
           <div class="space-y-2.5">
             @for (m of monthData(); track m.key) {
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-3 ft-savings-row" role="button" tabindex="0"
+                (click)="openMonthExpenses(m)" (keydown.enter)="openMonthExpenses(m)"
+                [title]="m.label + ' — view spending'">
                 <span class="text-xs w-12 flex-shrink-0" style="color: var(--color-text-muted);">{{ m.label }}</span>
                 <app-progress-bar class="flex-1" [percentage]="clamp(m.savingsRatio, 0, 100)" [color]="m.savingsRatio < 0 ? '#FF5C5C' : m.savingsRatio < 10 ? '#F59E0B' : '#10B981'" [showLabel]="false"></app-progress-bar>
                 <span class="text-xs w-14 text-right flex-shrink-0" style="font-family: 'JetBrains Mono', monospace;"
@@ -239,6 +252,8 @@ interface MonthData {
 export class ParkinsonComponent implements OnInit {
   private readonly analyticsService = inject(AnalyticsService);
   private readonly incomeService = inject(IncomeService);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
   private readonly toast = inject(ToastService);
 
   // ── Signals ──────────────────────────────────────────────────────────────
@@ -416,5 +431,50 @@ export class ParkinsonComponent implements OnInit {
 
   clamp(val: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, val));
+  }
+
+  // ── Drill-down: a month's bars → exactly that month's records ───────────────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+  private incomeRow = (i: Income): DrillRow => ({
+    _id: i._id, title: i.title, amount: i.amount, date: i.transactionDate, subtitle: i.source, glyph: '💰', tone: '#10B981',
+  });
+
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary })));
+  private fetchIncome = (params: Record<string, string | number | boolean | undefined>) =>
+    this.incomeService.list(params).pipe(map(res => ({ items: res.items.map(this.incomeRow), pagination: res.pagination, summary: res.summary })));
+
+  private monthRange(m: MonthData): { startDate: string; endDate: string } {
+    return {
+      startDate: new Date(m.year, m.month - 1, 1).toISOString(),
+      endDate: new Date(m.year, m.month, 0, 23, 59, 59, 999).toISOString(),
+    };
+  }
+
+  openMonthExpenses(m: MonthData): void {
+    if (m.expense <= 0) return;
+    const { startDate, endDate } = this.monthRange(m);
+    this.drill.open({
+      title: `${m.label} · spending`, subtitle: 'Expenses that month',
+      tone: 'coral', totalLabel: 'Spent', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchExpenses,
+      fullView: { route: '/expenses', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No expenses this month',
+    });
+  }
+
+  openMonthIncome(m: MonthData): void {
+    if (m.income <= 0) return;
+    const { startDate, endDate } = this.monthRange(m);
+    this.drill.open({
+      title: `${m.label} · income`, subtitle: 'Income that month',
+      tone: 'teal', totalLabel: 'Received', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchIncome,
+      fullView: { route: '/income', queryParams: { period: 'custom', from: startDate, to: endDate } },
+      emptyText: 'No income this month',
+    });
   }
 }

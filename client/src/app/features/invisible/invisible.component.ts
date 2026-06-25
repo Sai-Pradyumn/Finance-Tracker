@@ -1,28 +1,9 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe, DatePipe } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
-
-type ItemCategory =
-  | 'cashback'
-  | 'rewards'
-  | 'employer_pf'
-  | 'lta'
-  | 'gratuity'
-  | 'hra_savings'
-  | 'tax_refund'
-  | 'other';
-
-interface InvisibleItem {
-  id: string;
-  category: ItemCategory;
-  label: string;
-  amount: number;
-  month: string;
-  note?: string;
-}
+import { InvisibleService, InvisibleItem, InvisibleCategory as ItemCategory } from './invisible.service';
 
 interface CategoryMeta {
   label: string;
@@ -93,8 +74,6 @@ const CATEGORY_META: Record<ItemCategory, CategoryMeta> = {
 
 const ALL_CATEGORIES = Object.keys(CATEGORY_META) as ItemCategory[];
 
-const LS_KEY = 'ft_invisible';
-
 @Component({
   selector: 'app-invisible',
   standalone: true,
@@ -139,7 +118,7 @@ const LS_KEY = 'ft_invisible';
             <p style="font-size: 0.75rem; color: var(--color-text-muted); margin-bottom: 2px;">Logged Salary (Annual)</p>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
               <input style="font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; color: var(--color-text-primary); background: transparent; border: none; border-bottom: 1px dashed var(--color-border); outline: none; width: 160px; padding: 2px 0;"
-                     type="number" placeholder="0" [(ngModel)]="annualSalary" />
+                     type="number" placeholder="0" [(ngModel)]="annualSalary" (change)="saveSalary()" />
             </div>
           </div>
 
@@ -338,6 +317,7 @@ const LS_KEY = 'ft_invisible';
 })
 export class InvisibleComponent implements OnInit {
   private readonly toast = inject(ToastService);
+  private readonly invisible = inject(InvisibleService);
 
   items = signal<InvisibleItem[]>([]);
   showForm = false;
@@ -428,18 +408,25 @@ export class InvisibleComponent implements OnInit {
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        this.items.set(parsed.items ?? parsed ?? []);
-        this.annualSalary = parsed.annualSalary ?? 0;
-      }
-    } catch { /* ignore */ }
+    this.invisible.getState().subscribe({
+      next: (state) => {
+        this.items.set(state.items ?? []);
+        this.annualSalary = state.annualSalary ?? 0;
+      },
+      error: () => this.toast.error('Could not load your invisible wealth.'),
+    });
   }
 
   private save(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify({ items: this.items(), annualSalary: this.annualSalary }));
+    this.invisible.saveState({ items: this.items(), annualSalary: this.annualSalary }).subscribe({
+      error: () => this.toast.error('Could not save — please retry.'),
+    });
+  }
+
+  /** Persist the logged annual salary when the user edits it. */
+  saveSalary(): void {
+    this.annualSalary = Math.max(0, Number(this.annualSalary) || 0);
+    this.save();
   }
 
   addItem(): void {

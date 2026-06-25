@@ -5,11 +5,38 @@ import { generateTokenPair, verifyRefreshToken } from '../../utils/jwt.utils';
 import { RegisterInput, LoginInput } from './auth.validator';
 import { logger } from '../../config/logger';
 import { env } from '../../config/environment';
-import { sendPasswordResetEmail, isEmailEnabled } from '../../utils/mailer.utils';
+import { sendPasswordResetEmail, sendVerificationEmail, isEmailEnabled } from '../../utils/mailer.utils';
 
 const userRepository = new UserRepository();
 
+function firstClientOrigin(): string {
+  return env.CLIENT_URL.split(',').map(s => s.trim()).filter(Boolean)[0] ?? 'http://localhost:4200';
+}
+
 export class AuthService {
+  /** Issue a fresh email-verification token, persist its hash + 24h expiry, and dispatch the email. */
+  private async issueEmailVerification(user: IUser): Promise<void> {
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const expires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+    await userRepository.update(String(user._id), {
+      emailVerificationToken: hashedToken,
+      emailVerificationExpires: expires,
+    });
+
+    const verifyUrl = `${firstClientOrigin()}/auth/verify-email?token=${rawToken}`;
+
+    if (isEmailEnabled()) {
+      await sendVerificationEmail(user.email, verifyUrl);
+      logger.info(`Verification email dispatched for ${user.email}`);
+    } else if (env.NODE_ENV !== 'production') {
+      logger.info(`[dev only] Email verification link for ${user.email}: ${verifyUrl}`);
+    } else {
+      logger.warn(`Verification requested for ${user.email} but email delivery is not configured`);
+    }
+  }
+
   async register(data: RegisterInput): Promise<{ user: IUser; accessToken: string; refreshToken: string }> {
     const existingUser = await userRepository.findByEmail(data.email);
     if (existingUser) {
@@ -31,8 +58,32 @@ export class AuthService {
     });
 
     await userRepository.update(userId, { refreshToken });
+    await this.issueEmailVerification(user);
 
     return { user, accessToken, refreshToken };
+  }
+
+  async verifyEmail(token: string): Promise<void> {
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await userRepository.findByEmailVerificationToken(hashedToken);
+
+    if (!user) {
+      const error = new Error('Invalid or expired verification link');
+      error.name = 'ValidationError';
+      throw error;
+    }
+
+    user.isEmailVerified = true;
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpires = undefined;
+    await user.save();
+  }
+
+  /** Re-send a verification link. Silent about account existence/state for privacy. */
+  async resendVerification(email: string): Promise<void> {
+    const user = await userRepository.findByEmail(email);
+    if (!user || user.isEmailVerified) return;
+    await this.issueEmailVerification(user);
   }
 
   async login(data: LoginInput): Promise<{ user: IUser; accessToken: string; refreshToken: string }> {

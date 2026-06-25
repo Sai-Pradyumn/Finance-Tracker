@@ -8,6 +8,8 @@ import {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  verifyEmailSchema,
+  resendVerificationSchema,
 } from './auth.validator';
 
 const router = Router();
@@ -19,6 +21,8 @@ router.post('/logout', authMiddleware, authController.logout);
 router.post('/refresh', refreshRateLimit, authController.refreshToken);
 router.post('/forgot-password', authRateLimit, validateBody(forgotPasswordSchema), authController.forgotPassword);
 router.post('/reset-password', authRateLimit, validateBody(resetPasswordSchema), authController.resetPassword);
+router.post('/verify-email', authRateLimit, validateBody(verifyEmailSchema), authController.verifyEmail);
+router.post('/resend-verification', authRateLimit, validateBody(resendVerificationSchema), authController.resendVerification);
 router.get('/me', authMiddleware, authController.getMe);
 
 export default router;

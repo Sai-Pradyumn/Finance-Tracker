@@ -1,13 +1,27 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of, Observable } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { ExpenseService } from '../expenses/services/expense.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { DashboardAnalytics, Expense, EXPENSE_CATEGORIES } from '../../shared/types/index';
+import { DashboardAnalytics, Expense, ListResult, EXPENSE_CATEGORIES, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
+
+const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
+const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
+
+interface MoodPattern {
+  label: string;
+  emoji: string;
+  color: string;
+  filter: (d: Date) => boolean;
+  amount: number;
+  intensity: number;
+}
 
 interface LifeArea {
   name: string;
@@ -182,6 +196,11 @@ const DOPAMINE_MAP: Record<string, 'growth' | 'long_value' | 'dopamine' | 'waste
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             @for (mood of moodPatterns(); track mood.label) {
               <div class="rounded-xl p-4 text-center transition-all duration-200 hover:scale-105"
+                [class.cursor-pointer]="mood.amount > 0"
+                [attr.role]="mood.amount > 0 ? 'button' : null"
+                [attr.tabindex]="mood.amount > 0 ? 0 : null"
+                (click)="openMoodDrill(mood)"
+                (keydown.enter)="openMoodDrill(mood)"
                 [style.background]="mood.intensity > 60 ? mood.color + '22' : 'var(--color-bg-secondary)'">
                 <div class="text-2xl mb-2">{{ mood.emoji }}</div>
                 <div class="text-xs font-semibold mb-1" style="color: var(--color-text-secondary);">{{ mood.label }}</div>
@@ -429,6 +448,7 @@ const DOPAMINE_MAP: Record<string, 'growth' | 'long_value' | 'dopamine' | 'waste
 export class BehavioralComponent implements OnInit {
   private readonly analytics = inject(AnalyticsService);
   private readonly expenseService = inject(ExpenseService);
+  private readonly drill = inject(DrillDownService);
 
   isLoading = signal(true);
   private dashboard = signal<DashboardAnalytics | null>(null);
@@ -459,6 +479,33 @@ export class BehavioralComponent implements OnInit {
 
   private fmt(n: number): string {
     return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+
+  // ── Drill-down: a Money-Mood pattern → the transactions that evidence it ─────
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name,
+    glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+
+  private inMemoryFetch(rows: DrillRow[]) {
+    return (params: RawQuery): Observable<ListResult<DrillRow>> => of(applyListQuery(rows, params, DRILL_CONFIG));
+  }
+
+  openMoodDrill(mood: MoodPattern): void {
+    if (mood.amount <= 0) return;
+    const rows = this.expenses().filter(e => mood.filter(new Date(e.transactionDate))).map(this.expenseRow);
+    this.drill.open({
+      title: `${mood.label} · transactions`,
+      subtitle: 'Spending in this pattern over the last 90 days',
+      tone: 'coral',
+      totalLabel: 'Total in this pattern',
+      hasPeriod: false,
+      sorts: DRILL_SORTS,
+      defaultSort: 'date',
+      fetch: this.inMemoryFetch(rows),
+      emptyText: 'No transactions in this pattern',
+    });
   }
 
   // ── Wealth Personality ──────────────────────────────────────────────────────
@@ -585,7 +632,7 @@ export class BehavioralComponent implements OnInit {
   });
 
   // ── Money Mood ──────────────────────────────────────────────────────────────
-  moodPatterns = computed(() => {
+  moodPatterns = computed<MoodPattern[]>(() => {
     const exps = this.expenses();
     const moods = [
       { label: 'Late Night', emoji: '🌙', color: '#8B5CF6', filter: (d: Date) => d.getHours() >= 22 || d.getHours() < 6 },

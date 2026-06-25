@@ -1,10 +1,11 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { NgStyle, NgClass, DatePipe, DecimalPipe } from '@angular/common';
+import { Router } from '@angular/router';
+import { DatePipe } from '@angular/common';
 import { ExpenseService } from '../expenses/services/expense.service';
 import { IncomeService } from '../income/services/income.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { getCategoryById, getIncomeSourceByValue, PAYMENT_METHODS } from '../../shared/types/index';
 import { forkJoin } from 'rxjs';
 
@@ -65,7 +66,7 @@ function paymentMethodLabel(value: string): string {
 @Component({
   selector: 'app-timeline',
   standalone: true,
-  imports: [DatePipe, SkeletonComponent, CurrencyFormatPipe],
+  imports: [DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -237,7 +238,9 @@ function paymentMethodLabel(value: string): string {
                 <!-- ── Transactions list ── -->
                 <div class="ml-14 space-y-2">
                   @for (tx of day.transactions; track tx.id) {
-                    <div class="relative flex items-start gap-4 card !p-4 transition-all duration-150 hover:shadow-md">
+                    <div class="relative flex items-start gap-4 card !p-4 transition-all duration-150 hover:shadow-md"
+                      style="cursor: pointer;" (click)="openTransaction(tx)"
+                      [ftTip]="tx.type === 'income' ? 'Open in Income' : 'Open in Expenses'">
 
                       <!-- Category / source icon circle -->
                       <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
@@ -308,6 +311,13 @@ function paymentMethodLabel(value: string): string {
 export class TimelineComponent implements OnInit {
   private readonly expenseService = inject(ExpenseService);
   private readonly incomeService = inject(IncomeService);
+  private readonly router = inject(Router);
+
+  /** Cross-link a journal entry to its full record in Expenses/Income. */
+  openTransaction(tx: TimelineTransaction): void {
+    const route = tx.type === 'income' ? '/income' : '/expenses';
+    this.router.navigate([route], { queryParams: { q: tx.title } });
+  }
 
   readonly isLoading = signal(true);
   readonly activeFilter = signal<FilterType>('all');

@@ -9,12 +9,13 @@ import { QuickNoteModalComponent } from '../../shared/components/quick-note/quic
 import { DocScannerComponent } from '../../shared/components/doc-scanner/doc-scanner.component';
 import { OfflineIndicatorComponent } from '../../shared/components/offline-indicator/offline-indicator.component';
 import { DrillDownHostComponent } from '../../shared/components/drill-down/drill-down-host.component';
+import { EmailVerifyBannerComponent } from '../../shared/components/email-verify-banner/email-verify-banner.component';
 import { OfflineService } from '../../core/services/offline.service';
 
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, SidebarComponent, NavbarComponent, QuickCaptureComponent, FloatingOrbComponent, AiChatComponent, QuickNoteModalComponent, DocScannerComponent, OfflineIndicatorComponent, DrillDownHostComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, SidebarComponent, NavbarComponent, QuickCaptureComponent, FloatingOrbComponent, AiChatComponent, QuickNoteModalComponent, DocScannerComponent, OfflineIndicatorComponent, DrillDownHostComponent, EmailVerifyBannerComponent],
   template: `
     <app-offline-indicator />
     <app-drill-down-host />
@@ -53,6 +54,9 @@ import { OfflineService } from '../../core/services/offline.service';
 
         <!-- Sticky top navbar -->
         <app-navbar (menuClick)="toggleMobileSidebar()" />
+
+        <!-- Unverified-email prompt (dismissible) -->
+        <app-email-verify-banner />
 
         <!-- Quick-capture modal (no FAB — orb handles that) -->
         <app-quick-capture />

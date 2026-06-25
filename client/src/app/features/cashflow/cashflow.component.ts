@@ -5,16 +5,21 @@ import {
 import { RouterLink } from '@angular/router';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { Chart, registerables } from 'chart.js';
-import { forkJoin } from 'rxjs';
+import { map } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
-import { SubscriptionService } from '../subscriptions/services/subscription.service';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { IncomeService } from '../income/services/income.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { ThemeService } from '../../core/services/theme.service';
+import { Expense, Income, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
 
 Chart.register(...registerables);
+
+const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
 interface DayForecast { label: string; date: Date; inflow: number; outflow: number; net: number; runningBalance: number; events: string[]; }
 
@@ -22,6 +27,11 @@ interface DayForecast { label: string; date: Date; inflow: number; outflow: numb
   selector: 'app-cashflow',
   standalone: true,
   imports: [DecimalPipe, DatePipe, CurrencyFormatPipe, SkeletonComponent, BannerHeroComponent],
+  styles: [`
+    .ft-kpi-drill { cursor: pointer; border: 1px solid var(--color-border); transition: border-color 150ms, transform 150ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 150ms; }
+    .ft-kpi-drill:hover { border-color: #FF5C5C; transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,0.08); }
+    .ft-kpi-drill:focus-visible { outline: 2px solid #FF5C5C; outline-offset: 2px; }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -51,7 +61,7 @@ interface DayForecast { label: string; date: Date; inflow: number; outflow: numb
         </div>
       } @else {
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="ft-card" style="display:flex;flex-direction:column;gap:0.75rem;">
+          <button type="button" class="ft-card ft-kpi-drill" style="display:flex;flex-direction:column;gap:0.75rem;text-align:left;" (click)="openIncomeDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:rgba(16,185,129,0.1);">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
@@ -60,11 +70,11 @@ interface DayForecast { label: string; date: Date; inflow: number; outflow: numb
             </div>
             <div>
               <div style="font-family:'JetBrains Mono',monospace;font-size:1.25rem;font-weight:900;letter-spacing:-0.04em;color:#10B981;">{{ forecastedInflow() | currencyFormat }}</div>
-              <span class="ft-page-eyebrow" style="color:var(--color-text-muted);margin-top:0.25rem;">Expected Income</span>
+              <span class="ft-page-eyebrow" style="color:var(--color-text-muted);margin-top:0.25rem;">Expected Income →</span>
             </div>
-          </div>
+          </button>
 
-          <div class="ft-card" style="display:flex;flex-direction:column;gap:0.75rem;">
+          <button type="button" class="ft-card ft-kpi-drill" style="display:flex;flex-direction:column;gap:0.75rem;text-align:left;" (click)="openExpenseDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:rgba(239,68,68,0.1);">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
@@ -73,9 +83,9 @@ interface DayForecast { label: string; date: Date; inflow: number; outflow: numb
             </div>
             <div>
               <div style="font-family:'JetBrains Mono',monospace;font-size:1.25rem;font-weight:900;letter-spacing:-0.04em;color:#EF4444;">{{ forecastedOutflow() | currencyFormat }}</div>
-              <span class="ft-page-eyebrow" style="color:var(--color-text-muted);margin-top:0.25rem;">Expected Expenses</span>
+              <span class="ft-page-eyebrow" style="color:var(--color-text-muted);margin-top:0.25rem;">Expected Expenses →</span>
             </div>
-          </div>
+          </button>
 
           <div class="ft-card" style="display:flex;flex-direction:column;gap:0.75rem;">
             <div class="flex items-center justify-between">
@@ -213,6 +223,9 @@ export class CashflowComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly analytics    = inject(AnalyticsService);
   private readonly themeService = inject(ThemeService);
   private readonly toast        = inject(ToastService);
+  private readonly expenseService = inject(ExpenseService);
+  private readonly incomeService  = inject(IncomeService);
+  private readonly drill          = inject(DrillDownService);
 
   readonly isLoading  = signal(true);
   readonly horizon    = signal(30);
@@ -280,6 +293,47 @@ export class CashflowComponent implements OnInit, OnDestroy, AfterViewInit {
     if (net >= 0 && rate >= 20) return `Over the next ${h} days you're projected to save ${rate.toFixed(0)}% of income. This is a great window to top up your investments or emergency fund.`;
     if (net >= 0 && rate < 20) return `You'll have a small surplus of ₹${Math.round(net).toLocaleString('en-IN')} over ${h} days. Consider cutting discretionary spend to build a bigger buffer.`;
     return `Expenses are projected to exceed income by ₹${Math.abs(Math.round(net)).toLocaleString('en-IN')} over ${h} days. Review upcoming subscriptions and recurring costs.`;
+  }
+
+  // ── Drill-down: the forecast's inflow/outflow → the real records driving it ──
+  private expenseRow = (e: Expense): DrillRow => ({
+    _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+    subtitle: getCategoryById(e.categoryId)?.name, glyph: getCategoryById(e.categoryId)?.icon ?? '📦', tone: '#FF4757',
+  });
+  private incomeRow = (i: Income): DrillRow => ({
+    _id: i._id, title: i.title, amount: i.amount, date: i.transactionDate, subtitle: i.source, glyph: '💰', tone: '#10B981',
+  });
+
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary })));
+  private fetchIncome = (params: Record<string, string | number | boolean | undefined>) =>
+    this.incomeService.list(params).pipe(map(res => ({ items: res.items.map(this.incomeRow), pagination: res.pagination, summary: res.summary })));
+
+  /** trailing 30 days — the actuals that set the daily inflow/outflow baseline */
+  private trailingRange(): { startDate: string; endDate: string } {
+    const end = new Date();
+    const start = new Date(); start.setDate(start.getDate() - 30);
+    return { startDate: start.toISOString(), endDate: end.toISOString() };
+  }
+
+  openExpenseDrill(): void {
+    const { startDate, endDate } = this.trailingRange();
+    this.drill.open({
+      title: 'Recent expenses', subtitle: 'Last 30 days — these set your projected daily outflow',
+      tone: 'coral', totalLabel: 'Spent', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchExpenses,
+      fullView: { route: '/expenses' }, emptyText: 'No recent expenses',
+    });
+  }
+
+  openIncomeDrill(): void {
+    const { startDate, endDate } = this.trailingRange();
+    this.drill.open({
+      title: 'Recent income', subtitle: 'Last 30 days — these set your projected daily inflow',
+      tone: 'teal', totalLabel: 'Received', hasPeriod: true, initialParams: { startDate, endDate },
+      sorts: TXN_SORTS, defaultSort: 'transactionDate', fetch: this.fetchIncome,
+      fullView: { route: '/income' }, emptyText: 'No recent income',
+    });
   }
 
   ngOnInit(): void {

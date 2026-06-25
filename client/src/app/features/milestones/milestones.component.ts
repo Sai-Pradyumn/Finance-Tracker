@@ -1,30 +1,8 @@
-import { Component, signal, computed, OnInit } from '@angular/core';
+import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe, DatePipe, TitleCasePipe } from '@angular/common';
-import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-
-interface Milestone {
-  id: string;
-  type: 'wealth' | 'habit' | 'life' | 'custom';
-  icon: string;
-  title: string;
-  description: string;
-  targetValue?: number;
-  achievedOn?: string;
-  isAchieved: boolean;
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
-  color: string;
-}
-
-interface LifeEvent {
-  id: string;
-  icon: string;
-  title: string;
-  date: string;
-  note: string;
-}
-
-const STORAGE_KEY = 'ft_milestones_v2';
+import { DatePipe, TitleCasePipe } from '@angular/common';
+import { ToastService } from '../../core/services/toast.service';
+import { MilestoneService, Milestone, LifeEvent } from './milestone.service';
 
 const PRESET_MILESTONES: Milestone[] = [
   { id: 'first10k',   type: 'wealth', icon: '💰', title: 'First ₹10,000 Saved',       description: 'Your first savings milestone',     targetValue: 10000,    isAchieved: false, rarity: 'common',    color: '#10B981', achievedOn: undefined },
@@ -291,6 +269,9 @@ const PRESET_MILESTONES: Milestone[] = [
   `,
 })
 export class MilestonesComponent implements OnInit {
+  private readonly milestoneService = inject(MilestoneService);
+  private readonly toast = inject(ToastService);
+
   readonly milestones          = signal<Milestone[]>([...PRESET_MILESTONES]);
   readonly lifeEvents          = signal<LifeEvent[]>([]);
   readonly activeFilter        = signal('all');
@@ -393,26 +374,29 @@ export class MilestonesComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   private persist(): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    this.milestoneService.saveState({
       milestones: this.milestones(),
       lifeEvents: this.lifeEvents(),
-    }));
+    }).subscribe({
+      error: () => this.toast.error('Could not save your progress. Please try again.'),
+    });
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      if (data.milestones?.length) {
-        // Merge saved state with presets (in case new presets were added)
-        const saved = new Map<string, Milestone>(data.milestones.map((m: Milestone) => [m.id, m]));
-        this.milestones.set([
-          ...PRESET_MILESTONES.map(preset => saved.get(preset.id) ?? preset),
-          ...data.milestones.filter((m: Milestone) => m.type === 'custom'),
-        ]);
-      }
-      if (data.lifeEvents?.length) this.lifeEvents.set(data.lifeEvents);
-    } catch {}
+    this.milestoneService.getState().subscribe({
+      next: data => {
+        if (data.milestones?.length) {
+          // Merge saved progress onto the preset catalog (presets stay client-side),
+          // then append any custom milestones the user created.
+          const saved = new Map<string, Milestone>(data.milestones.map(m => [m.id, m]));
+          this.milestones.set([
+            ...PRESET_MILESTONES.map(preset => saved.get(preset.id) ?? preset),
+            ...data.milestones.filter(m => m.type === 'custom'),
+          ]);
+        }
+        if (data.lifeEvents?.length) this.lifeEvents.set(data.lifeEvents);
+      },
+      error: () => { /* keep presets; a fresh user simply has no saved state yet */ },
+    });
   }
 }

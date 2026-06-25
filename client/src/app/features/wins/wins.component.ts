@@ -4,18 +4,7 @@ import { DecimalPipe, DatePipe } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
-
-type WinCategory = 'bill' | 'salary' | 'subscription' | 'purchase' | 'loan' | 'other';
-
-interface Win {
-  id: string;
-  description: string;
-  category: WinCategory;
-  originalAmount: number;
-  finalAmount: number;
-  date: string;
-  note?: string;
-}
+import { WinService, Win, WinCategory } from './win.service';
 
 interface CategoryMeta {
   label: string;
@@ -33,8 +22,6 @@ const CATEGORY_META: Record<WinCategory, CategoryMeta> = {
 };
 
 const CATEGORIES = (Object.keys(CATEGORY_META) as WinCategory[]);
-
-const LS_KEY = 'ft_wins';
 
 @Component({
   selector: 'app-wins',
@@ -164,7 +151,9 @@ const LS_KEY = 'ft_wins';
           </div>
 
           <div class="flex gap-3 mt-5">
-            <button class="btn btn-primary" (click)="addWin()">Save Win</button>
+            <button class="btn btn-primary" [disabled]="isSaving()" (click)="addWin()">
+              @if (isSaving()) { Saving… } @else { Save Win }
+            </button>
             <button class="btn btn-ghost" (click)="cancelForm()">Cancel</button>
           </div>
         </div>
@@ -209,7 +198,7 @@ const LS_KEY = 'ft_wins';
           </div>
         } @else {
           <div style="display: flex; flex-direction: column; gap: 0.625rem;">
-            @for (win of sortedWins(); track win.id) {
+            @for (win of sortedWins(); track win._id) {
               <div style="display: flex; align-items: flex-start; gap: 1rem; padding: 1rem; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-bg);">
                 <div style="width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;"
                      [style.background]="getCategoryColor(win.category) + '20'">
@@ -240,7 +229,7 @@ const LS_KEY = 'ft_wins';
                     </div>
                   </div>
                 </div>
-                <button (click)="deleteWin(win.id)"
+                <button (click)="deleteWin(win._id)"
                   style="background: none; border: none; cursor: pointer; color: var(--color-text-muted); padding: 2px; font-size: 1rem; line-height: 1; flex-shrink: 0;">&times;</button>
               </div>
             }
@@ -253,8 +242,10 @@ const LS_KEY = 'ft_wins';
 })
 export class WinsComponent implements OnInit {
   private readonly toast = inject(ToastService);
+  private readonly winService = inject(WinService);
 
   wins = signal<Win[]>([]);
+  isSaving = signal(false);
   showForm = false;
   categories = CATEGORIES;
 
@@ -274,7 +265,7 @@ export class WinsComponent implements OnInit {
     note: '',
   };
 
-  sortedWins = computed(() => [...this.wins()].sort((a, b) => b.date.localeCompare(a.date)));
+  sortedWins = computed(() => [...this.wins()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')));
 
   totalSavings = computed(() =>
     this.wins().reduce((sum, w) => sum + (w.originalAmount - w.finalAmount), 0)
@@ -331,14 +322,10 @@ export class WinsComponent implements OnInit {
   }
 
   private load(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) this.wins.set(JSON.parse(raw));
-    } catch { /* ignore */ }
-  }
-
-  private save(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify(this.wins()));
+    this.winService.getWins().subscribe({
+      next: ws => this.wins.set(ws),
+      error: () => this.toast.error('Failed to load your wins'),
+    });
   }
 
   addWin(): void {
@@ -346,21 +333,26 @@ export class WinsComponent implements OnInit {
     if (!this.form.originalAmount || this.form.originalAmount <= 0) { this.toast.error('Enter the original amount'); return; }
     if (this.form.finalAmount < 0) { this.toast.error('Enter a valid negotiated amount'); return; }
     if (this.form.finalAmount >= this.form.originalAmount) { this.toast.error('Negotiated amount must be less than original'); return; }
+    if (this.isSaving()) return;
 
-    const win: Win = {
-      id: crypto.randomUUID(),
+    this.isSaving.set(true);
+    this.winService.create({
       description: this.form.description.trim(),
       category: this.form.category,
       originalAmount: this.form.originalAmount,
       finalAmount: this.form.finalAmount,
       date: this.form.date,
       note: this.form.note.trim() || undefined,
-    };
-    this.wins.update(ws => [win, ...ws]);
-    this.save();
-    const saved = win.originalAmount - win.finalAmount;
-    this.toast.success(`Win logged! You saved ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(saved)}`);
-    this.cancelForm();
+    }).subscribe({
+      next: win => {
+        this.wins.update(ws => [win, ...ws]);
+        const saved = win.originalAmount - win.finalAmount;
+        this.toast.success(`Win logged! You saved ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(saved)}`);
+        this.isSaving.set(false);
+        this.cancelForm();
+      },
+      error: () => { this.isSaving.set(false); this.toast.error('Could not save your win. Please try again.'); },
+    });
   }
 
   cancelForm(): void {
@@ -376,8 +368,11 @@ export class WinsComponent implements OnInit {
   }
 
   deleteWin(id: string): void {
-    this.wins.update(ws => ws.filter(w => w.id !== id));
-    this.save();
-    this.toast.success('Win removed');
+    const prev = this.wins();
+    this.wins.update(ws => ws.filter(w => w._id !== id));   // optimistic
+    this.winService.remove(id).subscribe({
+      next: () => this.toast.success('Win removed'),
+      error: () => { this.wins.set(prev); this.toast.error('Could not remove that win'); },
+    });
   }
 }

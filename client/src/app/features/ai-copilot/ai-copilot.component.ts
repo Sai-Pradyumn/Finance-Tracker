@@ -1,17 +1,26 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgStyle } from '@angular/common';
+import { map } from 'rxjs';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
-import { AiCopilotService, CopilotSummary } from './ai-copilot.service';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { AiCopilotService, CopilotSummary, AiInsight } from './ai-copilot.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
+import { UserStateService } from '../../core/services/user-state.service';
+import { DrillDownService, DrillRow } from '../../core/services/drill-down.service';
+import { ExpenseService } from '../expenses/services/expense.service';
+import { Expense, getCategoryById } from '../../shared/types/index';
+import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
+
+const TXN_SORTS = [{ value: 'amount', label: 'Amount' }, { value: 'transactionDate', label: 'Date' }];
+const DISMISSED_KEY = 'copilot_dismissed';
 
 @Component({
   selector: 'app-ai-copilot',
   standalone: true,
-  imports: [RouterLink, NgStyle, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent],
+  imports: [RouterLink, NgStyle, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent, TooltipDirective],
   styles: [`
     .ac-eyebrow { font-size: 0.75rem; font-weight: 700; color: rgba(255,255,255,0.7); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 0.5rem; }
     .ac-banner-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.875rem; letter-spacing: -0.03em; color: #fff; line-height: 1.15; margin-bottom: 0.375rem; }
@@ -45,8 +54,13 @@ import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-h
     .ac-metric-box { border-radius: 0.75rem; padding: 0.75rem; margin-bottom: 0.75rem; }
     .ac-metric-change { font-size: 0.6875rem; font-weight: 600; padding: 0.125rem 0.375rem; border-radius: 0.375rem; }
     .ac-metric-val { font-family: 'JetBrains Mono', monospace; font-size: 1.375rem; font-weight: 800; letter-spacing: -0.04em; margin-top: 2px; }
-    .ac-action-link { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 600; text-decoration: none; transition: opacity 150ms; }
+    .ac-action-link { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 600; text-decoration: none; transition: opacity 150ms; background: none; border: none; padding: 0; cursor: pointer; }
     .ac-action-link:hover { opacity: 0.75; }
+    .ac-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .ac-dismiss-btn { width: 1.5rem; height: 1.5rem; border-radius: 0.5rem; border: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); font-size: 0.7rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s ease; }
+    .ac-dismiss-btn:hover { border-color: #EF4444; color: #EF4444; background: rgba(239,68,68,0.08); }
+    .ac-restore-btn { font-size: 0.72rem; font-weight: 600; color: var(--color-text-muted); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: 9999px; padding: 0.25rem 0.75rem; cursor: pointer; transition: all 0.15s ease; }
+    .ac-restore-btn:hover { border-color: #c026d3; color: #c026d3; }
 
     .ac-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 1rem; padding: 1.25rem 1.5rem; }
     .ac-card-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
@@ -102,7 +116,7 @@ import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-h
           <ng-container bannerRight>
             <div style="display:flex;flex-direction:column;align-items:center;">
               <div class="ac-bot-badge">🤖</div>
-              <div class="ac-bot-count">{{ summary()!.insights.length }} insights</div>
+              <div class="ac-bot-count">{{ insights().length }} insights</div>
             </div>
           </ng-container>
         }
@@ -124,17 +138,29 @@ import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-h
       } @else {
 
         <!-- ── Insight Cards ── -->
-        @if (summary()!.insights.length > 0) {
+        @if (insights().length > 0 || dismissedCount() > 0) {
           <div>
             <div class="ac-section-row">
               <div class="ac-section-lbl">
                 <div class="ac-dot"></div>
                 <span class="ac-section-title">Smart Insights</span>
               </div>
-              <span class="badge badge-blue">{{ summary()!.insights.length }} found</span>
+              <div style="display:flex;align-items:center;gap:0.625rem;">
+                @if (dismissedCount() > 0) {
+                  <button type="button" class="ac-restore-btn" (click)="restoreDismissed()" ftTip="Bring back insights you dismissed">
+                    Restore {{ dismissedCount() }} dismissed
+                  </button>
+                }
+                <span class="badge badge-blue">{{ insights().length }} found</span>
+              </div>
             </div>
+            @if (insights().length === 0) {
+              <div class="ac-card" style="text-align:center;padding:2rem;color:var(--color-text-muted);font-size:0.875rem;">
+                You've dismissed every insight. Use “Restore” above to bring them back.
+              </div>
+            }
             <div class="ac-insight-grid">
-              @for (insight of summary()!.insights; track insight.id) {
+              @for (insight of insights(); track insight.id) {
                 <div class="ac-insight-card">
                   <div class="ac-insight-dot"
                     [ngStyle]="{ background: insight.accentColor, 'box-shadow': '0 0 0 3px ' + insight.accentColor + '2e, 0 0 10px ' + insight.accentColor + '99' }">
@@ -162,12 +188,22 @@ import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-h
                       <div class="ac-metric-val" [ngStyle]="{ color: insight.accentColor }">{{ insight.metric.value }}</div>
                     </div>
                   }
-                  @if (insight.actionLabel && insight.actionRoute) {
-                    <a [routerLink]="insight.actionRoute" class="ac-action-link" [ngStyle]="{ color: insight.accentColor }">
-                      {{ insight.actionLabel }}
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                    </a>
-                  }
+                  <div class="ac-card-actions">
+                    <span>
+                      @if (insight.drill) {
+                        <button type="button" class="ac-action-link" [ngStyle]="{ color: insight.accentColor }" (click)="openInsightDrill(insight)">
+                          View records
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        </button>
+                      } @else if (insight.actionLabel && insight.actionRoute) {
+                        <a [routerLink]="insight.actionRoute" class="ac-action-link" [ngStyle]="{ color: insight.accentColor }">
+                          {{ insight.actionLabel }}
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        </a>
+                      }
+                    </span>
+                    <button type="button" class="ac-dismiss-btn" (click)="dismiss(insight)" ftTip="Dismiss this insight" aria-label="Dismiss insight">✕</button>
+                  </div>
                 </div>
               }
             </div>
@@ -293,15 +329,32 @@ export class AiCopilotComponent implements OnInit {
   private readonly copilot = inject(AiCopilotService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly userState = inject(UserStateService);
+  private readonly drill = inject(DrillDownService);
+  private readonly expenseService = inject(ExpenseService);
 
   readonly summary = signal<CopilotSummary | null>(null);
   readonly isLoading = signal(true);
+  readonly dismissed = signal<Set<string>>(new Set());
+
+  /** Insights the user hasn't dismissed — what the page actually shows. */
+  readonly insights = computed<AiInsight[]>(() =>
+    (this.summary()?.insights ?? []).filter(i => !this.dismissed().has(i.id))
+  );
+  readonly dismissedCount = computed(() =>
+    (this.summary()?.insights ?? []).filter(i => this.dismissed().has(i.id)).length
+  );
 
   userName(): string {
     return this.auth.currentUser()?.name?.split(' ')[0] ?? 'there';
   }
 
   ngOnInit(): void {
+    // Restore previously dismissed insight ids (persisted, cross-device).
+    this.userState.get<string[]>(DISMISSED_KEY).subscribe({
+      next: (ids) => { if (ids?.length) this.dismissed.set(new Set(ids)); },
+      error: () => { /* first run / offline */ },
+    });
     this.load();
   }
 
@@ -316,6 +369,70 @@ export class AiCopilotComponent implements OnInit {
         this.isLoading.set(false);
         this.toast.error('Failed to generate insights. Please try again.');
       },
+    });
+  }
+
+  // ── Dismiss / restore (persisted via the generic state store) ───────────────
+  dismiss(insight: AiInsight): void {
+    this.dismissed.update(s => { const n = new Set(s); n.add(insight.id); return n; });
+    this.persistDismissed();
+    this.toast.success('Insight dismissed');
+  }
+
+  restoreDismissed(): void {
+    this.dismissed.set(new Set());
+    this.persistDismissed();
+    this.toast.success('Dismissed insights restored');
+  }
+
+  private persistDismissed(): void {
+    this.userState.save(DISMISSED_KEY, [...this.dismissed()]).subscribe({ error: () => {} });
+  }
+
+  // ── Act: drill into the records behind an insight ───────────────────────────
+  private expenseRow = (e: Expense): DrillRow => {
+    const cat = getCategoryById(e.categoryId);
+    return {
+      _id: e._id, title: e.title, amount: e.amount, date: e.transactionDate,
+      subtitle: cat?.name ?? e.categoryId, glyph: cat?.icon ?? '📦', tone: '#FF5C5C',
+    };
+  };
+
+  private fetchExpenses = (params: Record<string, string | number | boolean | undefined>) =>
+    this.expenseService.list(params).pipe(
+      map(res => ({ items: res.items.map(this.expenseRow), pagination: res.pagination, summary: res.summary }))
+    );
+
+  private toneFor(insight: AiInsight): 'coral' | 'teal' | 'violet' | 'gold' | 'neutral' {
+    switch (insight.type) {
+      case 'alert': case 'anomaly': return 'coral';
+      case 'achievement': return 'teal';
+      case 'pattern': return 'violet';
+      case 'forecast': return 'gold';
+      default: return 'neutral';
+    }
+  }
+
+  openInsightDrill(insight: AiInsight): void {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const end = now.toISOString();
+    const categoryId = insight.drill?.categoryId;
+    const cat = categoryId ? getCategoryById(categoryId) : null;
+    this.drill.open({
+      title: insight.title,
+      subtitle: cat ? `${cat.name} · this month` : 'This month',
+      tone: this.toneFor(insight),
+      totalLabel: 'Total spent',
+      hasPeriod: true,
+      initialParams: categoryId
+        ? { categoryId, startDate: start, endDate: end }
+        : { startDate: start, endDate: end },
+      sorts: TXN_SORTS,
+      defaultSort: 'amount',
+      fetch: this.fetchExpenses,
+      fullView: { route: '/expenses', queryParams: categoryId ? { categoryId } : {} },
+      emptyText: 'No matching expenses this month',
     });
   }
 }

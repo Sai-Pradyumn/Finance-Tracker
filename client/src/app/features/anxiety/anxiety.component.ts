@@ -1,6 +1,7 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
@@ -25,6 +26,8 @@ interface AnxietySignal {
   action: string;
   rawValue: number;
   rawLabel: string;
+  navTarget: string;   // page that owns the records behind this signal
+  navLabel: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -42,6 +45,13 @@ function signalLevel(score: number): { label: string; color: string } {
   selector: 'app-anxiety',
   standalone: true,
   imports: [DecimalPipe, FormsModule, ProgressBarComponent],
+  styles: [`
+    .ft-signal-card { cursor: pointer; transition: border-color 150ms, transform 150ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 150ms; }
+    .ft-signal-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,0.08); }
+    .ft-signal-card:focus-visible { outline: 2px solid #FF5C5C; outline-offset: 2px; }
+    .ft-signal-link { opacity: 0; transform: translateX(-4px); transition: opacity 150ms, transform 150ms; }
+    .ft-signal-card:hover .ft-signal-link, .ft-signal-card:focus-visible .ft-signal-link { opacity: 1; transform: translateX(0); }
+  `],
   template: `
     <div class="ft-page stagger">
 
@@ -153,7 +163,8 @@ function signalLevel(score: number): { label: string; color: string } {
           </h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             @for (sig of signals(); track sig.id) {
-              <div class="ft-card" style="position:relative;">
+              <div class="ft-card ft-signal-card" style="position:relative;" role="button" tabindex="0"
+                (click)="openSignal(sig)" (keydown.enter)="openSignal(sig)">
               <div [style]="'position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:' + sig.levelColor + ';box-shadow:0 0 0 3px ' + sig.levelColor + '2e,0 0 10px ' + sig.levelColor + '99;pointer-events:none;'"></div>
                 <div class="flex items-start justify-between gap-3 mb-3">
                   <div class="flex items-center gap-2">
@@ -191,6 +202,9 @@ function signalLevel(score: number): { label: string; color: string } {
                     </p>
                   </div>
                 }
+
+                <!-- Cross-link to the records behind this signal -->
+                <div class="ft-signal-link text-xs font-bold mt-3" [style.color]="sig.levelColor">{{ sig.navLabel }} →</div>
               </div>
             }
           </div>
@@ -218,6 +232,7 @@ export class AnxietyComponent implements OnInit {
   private readonly analyticsService = inject(AnalyticsService);
   private readonly networthService = inject(NetworthService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
 
   // ── Constants ─────────────────────────────────────────────────────────────
   readonly ringCircumference = 2 * Math.PI * 66; // r=66
@@ -284,6 +299,8 @@ export class AnxietyComponent implements OnInit {
             : 'Your emergency fund is well-funded. Great work!',
         rawValue: emergencyMonths,
         rawLabel: 'Months of coverage',
+        navTarget: '/networth',
+        navLabel: 'View assets',
       },
       {
         id: 'debt',
@@ -301,6 +318,8 @@ export class AnxietyComponent implements OnInit {
             : 'Excellent debt control. Your assets comfortably exceed liabilities.',
         rawValue: debtRatio * 100,
         rawLabel: 'Debt-to-asset ratio (%)',
+        navTarget: '/debt',
+        navLabel: 'View debts',
       },
       {
         id: 'savings',
@@ -318,6 +337,8 @@ export class AnxietyComponent implements OnInit {
             : 'Great savings rate! Consider increasing investment allocation.',
         rawValue: savingsRate,
         rawLabel: 'Current savings rate (%)',
+        navTarget: '/analytics',
+        navLabel: 'View analytics',
       },
       {
         id: 'overshoot',
@@ -335,6 +356,8 @@ export class AnxietyComponent implements OnInit {
             : 'Spending is well within income. Keep it below 60% for optimal savings.',
         rawValue: overshoot * 100,
         rawLabel: 'Expense-to-income ratio (%)',
+        navTarget: '/expenses',
+        navLabel: 'View expenses',
       },
       {
         id: 'score',
@@ -352,9 +375,15 @@ export class AnxietyComponent implements OnInit {
             : 'Excellent financial health score. Keep building on these positive habits.',
         rawValue: financialScore,
         rawLabel: 'Financial score (0–100)',
+        navTarget: '/health',
+        navLabel: 'View health',
       },
     ];
   });
+
+  openSignal(sig: AnxietySignal): void {
+    void this.router.navigate([sig.navTarget]);
+  }
 
   readonly anxietyScore = computed<number>(() => {
     return this.signals().reduce((s, sig) => s + sig.score, 0);

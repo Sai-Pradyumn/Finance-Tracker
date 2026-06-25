@@ -5,27 +5,11 @@ import { ToastService } from '../../core/services/toast.service';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type InvestmentType = 'fd' | 'rd' | 'sip' | 'ppf' | 'nsc' | 'bond';
-
-interface Investment {
-  id: string;
-  type: InvestmentType;
-  name: string;
-  principal: number;
-  rate: number;
-  startDate: string;
-  maturityDate?: string;
-  monthlyAmount?: number;
-  tenure?: number;
-  notes?: string;
-}
+import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { InvestmentService, Investment, InvestmentType } from './investment.service';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const LS_KEY = 'ft_investments';
 
 type TabKey = 'fdrd' | 'sip' | 'others';
 
@@ -61,13 +45,13 @@ function calcMaturity(inv: Investment): number {
       return inv.principal * Math.pow(1 + inv.rate / 100, years);
     }
     case 'rd': {
-      const n = inv.tenure ?? 12;
+      const n = inv.tenureMonths ?? 12;
       const r = inv.rate / 1200;
       const monthly = inv.monthlyAmount ?? 0;
       return monthly * n * Math.pow(1 + r, n);
     }
     case 'sip': {
-      const n = inv.tenure ?? 12;
+      const n = inv.tenureMonths ?? 12;
       const r = inv.rate / 1200;
       const monthly = inv.monthlyAmount ?? 0;
       if (r === 0) return monthly * n;
@@ -99,8 +83,8 @@ function calcProgress(inv: Investment): number {
   const start = new Date(inv.startDate).getTime();
   const end   = inv.maturityDate
     ? new Date(inv.maturityDate).getTime()
-    : inv.tenure
-      ? start + inv.tenure * 30 * 86400000
+    : inv.tenureMonths
+      ? start + inv.tenureMonths * 30 * 86400000
       : start + 365 * 86400000;
   const now   = Date.now();
   if (end <= start) return 100;
@@ -110,8 +94,8 @@ function calcProgress(inv: Investment): number {
 function monthsToMaturity(inv: Investment): number {
   const endDate = inv.maturityDate
     ? new Date(inv.maturityDate)
-    : inv.tenure
-      ? new Date(new Date(inv.startDate).getTime() + inv.tenure * 30 * 86400000)
+    : inv.tenureMonths
+      ? new Date(new Date(inv.startDate).getTime() + inv.tenureMonths * 30 * 86400000)
       : null;
   if (!endDate) return Infinity;
   return Math.max(0, (endDate.getTime() - Date.now()) / (30 * 86400000));
@@ -122,7 +106,7 @@ function monthsToMaturity(inv: Investment): number {
 @Component({
   selector: 'app-investments',
   standalone: true,
-  imports: [FormsModule, DatePipe, DecimalPipe, CurrencyFormatPipe, ProgressBarComponent, BannerHeroComponent],
+  imports: [FormsModule, DatePipe, DecimalPipe, CurrencyFormatPipe, ProgressBarComponent, BannerHeroComponent, SkeletonComponent, TooltipDirective],
   providers: [CurrencyFormatPipe],
   template: `
     <div class="ft-page stagger">
@@ -218,7 +202,7 @@ function monthsToMaturity(inv: Investment): number {
               </div>
               <div class="ft-field">
                 <label class="ft-label">Tenure (months)</label>
-                <input [(ngModel)]="form.tenure" type="number" min="1" class="ft-input" placeholder="36" />
+                <input [(ngModel)]="form.tenureMonths" type="number" min="1" class="ft-input" placeholder="36" />
               </div>
             </div>
           }
@@ -257,7 +241,7 @@ function monthsToMaturity(inv: Investment): number {
             <span class="badge ml-2">{{ maturingSoon().length }}</span>
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            @for (inv of maturingSoon(); track inv.id) {
+            @for (inv of maturingSoon(); track inv._id) {
               <div class="ft-card" style="border-color:rgba(245,158,11,0.3);background:rgba(245,158,11,0.04);">
                 <div class="flex items-center gap-3">
                   <div class="text-2xl">{{ typeMeta(inv.type).icon }}</div>
@@ -294,9 +278,15 @@ function monthsToMaturity(inv: Investment): number {
       </div>
 
       <!-- ═══ INVESTMENTS LIST ═══ -->
-      @if (filteredInvestments().length > 0) {
+      @if (isLoading()) {
         <div class="space-y-4">
-          @for (inv of filteredInvestments(); track inv.id) {
+          @for (i of [1,2,3]; track i) {
+            <div class="ft-card"><app-skeleton variant="text" [lines]="3" /></div>
+          }
+        </div>
+      } @else if (filteredInvestments().length > 0) {
+        <div class="space-y-4">
+          @for (inv of filteredInvestments(); track inv._id) {
             <div class="ft-card ft-card-lift">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3 flex-1 min-w-0">
@@ -324,7 +314,7 @@ function monthsToMaturity(inv: Investment): number {
                     </div>
                     <div class="text-xs" style="color:var(--color-text-muted);">maturity value</div>
                   </div>
-                  <button (click)="deleteInvestment(inv.id)"
+                  <button (click)="deleteInvestment(inv._id)" ftTip="Delete"
                     class="w-7 h-7 rounded-lg flex items-center justify-center mt-0.5 transition-all flex-shrink-0"
                     style="color:var(--color-text-muted);background:var(--color-bg);"
                     onmouseenter="this.style.color='#FF5C5C';this.style.background='rgba(255,92,92,0.08)'"
@@ -353,7 +343,7 @@ function monthsToMaturity(inv: Investment): number {
                 <div>
                   <p class="text-xs" style="color:var(--color-text-muted);">Matures</p>
                   <p class="text-xs font-semibold" style="color:var(--color-text-secondary);">
-                    {{ inv.maturityDate ? (inv.maturityDate | date:'MMM yyyy') : (inv.tenure ? (inv.tenure + ' mo') : '—') }}
+                    {{ inv.maturityDate ? (inv.maturityDate | date:'MMM yyyy') : (inv.tenureMonths ? (inv.tenureMonths + ' mo') : '—') }}
                   </p>
                 </div>
               </div>
@@ -398,6 +388,7 @@ function monthsToMaturity(inv: Investment): number {
 })
 export class InvestmentsComponent implements OnInit {
   private readonly toast = inject(ToastService);
+  private readonly investmentService = inject(InvestmentService);
 
   readonly TABS    = TABS;
   readonly allTypes = Object.keys(TYPE_META) as InvestmentType[];
@@ -405,6 +396,8 @@ export class InvestmentsComponent implements OnInit {
   readonly investments  = signal<Investment[]>([]);
   readonly activeTab    = signal<TabKey>('fdrd');
   readonly showAddModal = signal(false);
+  readonly isLoading    = signal(true);
+  readonly isSaving     = signal(false);
   private readonly currencyPipe = inject(CurrencyFormatPipe);
 
   readonly bannerKpis = computed<BannerKpi[]>(() => [
@@ -451,13 +444,13 @@ export class InvestmentsComponent implements OnInit {
     const inv = this.form as Partial<Investment>;
     if (!inv.principal || !inv.rate || !inv.type || !inv.startDate) return 0;
     return calcMaturity({
-      id: '', name: '', startDate: inv.startDate,
+      _id: '', name: '', startDate: inv.startDate,
       type: inv.type as InvestmentType,
       principal: +inv.principal,
       rate: +inv.rate,
       maturityDate: inv.maturityDate,
       monthlyAmount: inv.monthlyAmount ? +inv.monthlyAmount : undefined,
-      tenure: inv.tenure ? +inv.tenure : undefined,
+      tenureMonths: inv.tenureMonths ? +inv.tenureMonths : undefined,
     });
   });
 
@@ -477,8 +470,7 @@ export class InvestmentsComponent implements OnInit {
     if (!this.form.rate || +this.form.rate <= 0)           { this.toast.error('Interest rate is required.'); return; }
     if (!this.form.startDate)          { this.toast.error('Start date is required.'); return; }
 
-    const inv: Investment = {
-      id: 'inv_' + Date.now(),
+    const payload: Partial<Investment> = {
       type: this.form.type,
       name: this.form.name.trim(),
       principal: +this.form.principal,
@@ -486,24 +478,36 @@ export class InvestmentsComponent implements OnInit {
       startDate: this.form.startDate,
       maturityDate: this.form.maturityDate || undefined,
       monthlyAmount: this.form.monthlyAmount ? +this.form.monthlyAmount : undefined,
-      tenure: this.form.tenure ? +this.form.tenure : undefined,
+      tenureMonths: this.form.tenureMonths ? +this.form.tenureMonths : undefined,
       notes: this.form.notes?.trim() || undefined,
     };
 
-    this.investments.update(list => [inv, ...list]);
-    this.persist();
-    this.showAddModal.set(false);
-    this.form = this.blankForm();
-    // Switch to the relevant tab
-    const tab = TYPE_META[inv.type].tab;
-    this.activeTab.set(tab);
-    this.toast.success('Investment added successfully.');
+    this.isSaving.set(true);
+    const tab = TYPE_META[this.form.type].tab;
+    this.investmentService.create(payload).subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.showAddModal.set(false);
+        this.form = this.blankForm();
+        this.activeTab.set(tab);
+        this.toast.success('Investment added successfully.');
+        this.load();
+      },
+      error: () => {
+        this.isSaving.set(false);
+        this.toast.error('Failed to save investment.');
+      },
+    });
   }
 
   deleteInvestment(id: string): void {
-    this.investments.update(list => list.filter(i => i.id !== id));
-    this.persist();
-    this.toast.success('Investment removed.');
+    this.investmentService.delete(id).subscribe({
+      next: () => {
+        this.investments.update(list => list.filter(i => i._id !== id));
+        this.toast.success('Investment removed.');
+      },
+      error: () => this.toast.error('Failed to remove investment.'),
+    });
   }
 
   // ── Private ───────────────────────────────────────────────────────────────────
@@ -517,19 +521,16 @@ export class InvestmentsComponent implements OnInit {
       startDate: new Date().toISOString().split('T')[0],
       maturityDate: '',
       monthlyAmount: 0,
-      tenure: 0,
+      tenureMonths: 0,
       notes: '',
     };
   }
 
-  private persist(): void {
-    localStorage.setItem(LS_KEY, JSON.stringify(this.investments()));
-  }
-
   private load(): void {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) this.investments.set(JSON.parse(raw));
-    } catch {}
+    this.isLoading.set(true);
+    this.investmentService.getAll().subscribe({
+      next: list => { this.investments.set(list); this.isLoading.set(false); },
+      error: () => { this.isLoading.set(false); this.toast.error('Failed to load investments.'); },
+    });
   }
 }
