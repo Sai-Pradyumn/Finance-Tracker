@@ -17,13 +17,14 @@ import { ListResult, ListSummary } from '../../shared/types/index';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-networth',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, BannerHeroComponent, TooltipDirective],
+  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, BannerHeroComponent, TooltipDirective, ClickableDirective],
   providers: [CurrencyFormatPipe],
   template: `
     <div class="ft-page stagger">
@@ -229,6 +230,7 @@ Chart.register(...registerables);
                 <div class="rounded-xl overflow-hidden" style="border:1px solid var(--color-border);">
                   <div class="flex items-center justify-between px-4 py-3 cursor-pointer"
                     style="background:rgba(16,185,129,0.04);"
+                    ftClickable [attr.aria-label]="'Toggle ' + group.category + ' assets group'"
                     (click)="toggleGroup('asset-' + group.category)">
                     <div class="flex items-center gap-3">
                       <span class="text-base">{{ getCategoryMeta('asset', group.category).icon }}</span>
@@ -337,6 +339,7 @@ Chart.register(...registerables);
                 <div class="rounded-xl overflow-hidden" style="border:1px solid var(--color-border);">
                   <div class="flex items-center justify-between px-4 py-3 cursor-pointer"
                     style="background:rgba(239,68,68,0.04);"
+                    ftClickable [attr.aria-label]="'Toggle ' + group.category + ' liabilities group'"
                     (click)="toggleGroup('liability-' + group.category)">
                     <div class="flex items-center gap-3">
                       <span class="text-base">{{ getCategoryMeta('liability', group.category).icon }}</span>

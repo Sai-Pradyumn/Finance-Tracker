@@ -4,6 +4,7 @@ import { CreateBudgetInput, UpdateBudgetInput } from './budget.validator';
 import { ExpenseRepository } from '../expenses/expense.repository';
 import { getCategoryName } from '../../constants/categories';
 import { getMonthDateRange } from '../../utils/date.utils';
+import { recordActivity } from '../activity/activity.service';
 
 const budgetRepository = new BudgetRepository();
 const expenseRepository = new ExpenseRepository();
@@ -58,7 +59,9 @@ export class BudgetService {
       error.name = 'ConflictError';
       throw error;
     }
-    return budgetRepository.create({ ...data, userId });
+    const budget = await budgetRepository.create({ ...data, userId });
+    await recordActivity(userId, 'created', 'budget', { _id: budget._id, title: `${getCategoryName(budget.categoryId)} budget`, amount: budget.amount });
+    return budget;
   }
 
   async updateBudget(userId: string, budgetId: string, data: UpdateBudgetInput): Promise<IBudget> {
@@ -68,6 +71,7 @@ export class BudgetService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'updated', 'budget', { _id: budget._id, title: `${getCategoryName(budget.categoryId)} budget`, amount: budget.amount });
     return budget;
   }
 
@@ -78,6 +82,7 @@ export class BudgetService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'deleted', 'budget', { _id: budget._id, title: `${getCategoryName(budget.categoryId)} budget`, amount: budget.amount });
   }
 
   async getBudgetStatus(userId: string, year: number, month: number): Promise<BudgetStatusResult[]> {

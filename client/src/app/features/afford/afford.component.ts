@@ -14,6 +14,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { DashboardAnalytics, Goal, Subscription, Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -42,7 +43,7 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
 @Component({
   selector: 'app-afford',
   standalone: true,
-  imports: [CommonModule, FormsModule, ProgressBarComponent, TooltipDirective],
+  imports: [CommonModule, FormsModule, ProgressBarComponent, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -132,6 +133,8 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
                 <div class="flex items-center gap-3 py-2" style="border-bottom: 1px solid var(--color-border);"
                   [style.cursor]="factor.drillKind ? 'pointer' : 'default'"
                   [ftTip]="factor.drillKind ? 'See the expenses behind your burn rate' : ''"
+                  [ftClickable]="factor.drillKind === 'burn'"
+                  [attr.aria-label]="factor.drillKind === 'burn' ? 'See the expenses behind your burn rate' : null"
                   (click)="factor.drillKind === 'burn' ? openBurnDrill() : null">
                   <span class="text-lg flex-shrink-0">{{ factor.icon }}</span>
                   <div class="flex-1 min-w-0">
@@ -154,7 +157,8 @@ const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000, 25000];
                 @for (g of goalImpacts(); track g.title) {
                   <div class="flex items-center gap-3 p-3 rounded-xl"
                     style="cursor: pointer;"
-                    (click)="goToGoals()" ftTip="Open your goals"
+                    ftClickable (click)="goToGoals()" ftTip="Open your goals"
+                    [attr.aria-label]="'Open goal: ' + g.title"
                     [style.background]="g.daysDelay > 30 ? 'rgba(255,92,92,0.06)' : 'var(--color-bg)'"
                     [style.border]="'1px solid ' + (g.daysDelay > 30 ? 'rgba(255,92,92,0.2)' : 'var(--color-border)')">
                     <span class="text-xl flex-shrink-0">{{ g.icon }}</span>

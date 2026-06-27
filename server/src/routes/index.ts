@@ -25,6 +25,7 @@ import splitRoutes from '../modules/split/split.routes';
 import invisibleRoutes from '../modules/invisible/invisible.routes';
 import taxRoutes from '../modules/tax/tax.routes';
 import lifeEventRoutes from '../modules/lifeevents/lifeevent.routes';
+import activityRoutes from '../modules/activity/activity.routes';
 import userStateRoutes from '../modules/user-state/user-state.routes';
 import aiChatRoutes from '../modules/ai-chat/ai-chat.routes';
 
@@ -56,6 +57,7 @@ router.use('/split', splitRoutes);
 router.use('/invisible', invisibleRoutes);
 router.use('/tax', taxRoutes);
 router.use('/lifeevents', lifeEventRoutes);
+router.use('/activity', activityRoutes);
 router.use('/state', userStateRoutes);
 router.use('/ai', aiChatRoutes);
 

@@ -7,6 +7,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -44,7 +45,7 @@ const CATEGORY_FILTERS = [
 @Component({
   selector: 'app-heatmap',
   standalone: true,
-  imports: [SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent],
+  imports: [SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -140,10 +141,9 @@ const CATEGORY_FILTERS = [
                     style="width: 13px; height: 13px; min-width: 13px;"
                     [style.background]="cellBackground(cell)"
                     [style.border]="cell.isToday ? '1.5px solid #FF5C5C' : 'none'"
-                    [attr.role]="cell.amount > 0 ? 'button' : null"
-                    [attr.tabindex]="cell.amount > 0 ? 0 : null"
+                    [ftClickable]="cell.amount > 0"
                     (click)="openDay(cell)"
-                    (keydown.enter)="openDay(cell)"
+                    [attr.aria-label]="cell.amount > 0 ? (cell.display + ': ' + fmtTip(cell.amount) + ', ' + cell.count + ' transactions') : null"
                     [title]="cell.amount > 0 ? (cell.display + ': ' + fmtTip(cell.amount) + ' (' + cell.count + ' txn)') : cell.display + ': No spending'">
                   </div>
                 }

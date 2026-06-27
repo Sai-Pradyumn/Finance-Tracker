@@ -126,6 +126,9 @@ export class ListToolbarComponent implements OnInit {
   readonly searchPlaceholder = input<string>('Search…');
   readonly sorts = input<SortOption[]>([]);
   readonly accent = input<string>('#FF5C5C');
+  // Public binding is `showPeriod`; the raw input is kept separate so the
+  // `showPeriod` computed below can fold in the controller's own `hasPeriod`.
+  // eslint-disable-next-line @angular-eslint/no-input-rename
   readonly showPeriodInput = input<boolean | undefined>(undefined, { alias: 'showPeriod' });
 
   readonly periodOptions: SelectOption[] = PERIOD_OPTIONS.map(p => ({ value: p.value, label: p.label }));

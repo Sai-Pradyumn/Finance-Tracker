@@ -9,6 +9,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { Expense, DashboardAnalytics, getCategoryById, ListResult } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 
@@ -36,7 +37,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
 @Component({
   selector: 'app-lifehours',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, SkeletonComponent, CurrencyFormatPipe, ProgressBarComponent, TooltipDirective],
+  imports: [DecimalPipe, FormsModule, SkeletonComponent, CurrencyFormatPipe, ProgressBarComponent, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -98,7 +99,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
         <!-- ── Dramatic Hero Stat ── -->
         @if (topCategoryHours()) {
           <div class="ft-card" style="background: linear-gradient(135deg, rgba(255,92,92,0.07), rgba(139,92,246,0.04)); border: 1px solid rgba(255,92,92,0.15); cursor: pointer;"
-            (click)="openCategoryDrill(topCategoryHours()!.id)" ftTip="See every purchase behind these hours">
+            ftClickable (click)="openCategoryDrill(topCategoryHours()!.id)" ftTip="See every purchase behind these hours" aria-label="See every purchase behind these hours">
             <div class="flex items-start gap-4">
               <div class="text-4xl">⏱️</div>
               <div>
@@ -121,7 +122,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
         <!-- ── Summary Stats ── -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
-          <div class="ft-card text-center" style="cursor: pointer;" (click)="openAllDrill()" ftTip="See every purchase from the last 30 days">
+          <div class="ft-card text-center" style="cursor: pointer;" ftClickable (click)="openAllDrill()" ftTip="See every purchase from the last 30 days" aria-label="See every purchase from the last 30 days">
             <div class="text-3xl mb-2">⌛</div>
             <div class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Total Hours This Month</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
@@ -132,7 +133,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             </div>
           </div>
 
-          <div class="ft-card text-center" style="cursor: pointer;" (click)="openAllDrill()" ftTip="See every purchase from the last 30 days">
+          <div class="ft-card text-center" style="cursor: pointer;" ftClickable (click)="openAllDrill()" ftTip="See every purchase from the last 30 days" aria-label="See every purchase from the last 30 days">
             <div class="text-3xl mb-2">💸</div>
             <div class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Total Spent</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
@@ -170,7 +171,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             </div>
             <div class="space-y-4">
               @for (cat of categoryHours(); track cat.id) {
-                <div style="cursor: pointer;" (click)="openCategoryDrill(cat.id)" ftTip="See the purchases behind these hours">
+                <div style="cursor: pointer;" ftClickable (click)="openCategoryDrill(cat.id)" ftTip="See the purchases behind these hours" [attr.aria-label]="'See purchases for ' + cat.name">
                   <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-2">
                       <span class="text-lg">{{ cat.icon }}</span>
@@ -206,7 +207,7 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
             <div class="space-y-3">
               @for (exp of top5ByHours(); track exp._id; let idx = $index) {
                 <div class="flex items-center gap-3 p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary); cursor: pointer;"
-                  (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category">
+                  ftClickable (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category" [attr.aria-label]="'See all purchases in ' + exp.title + '’s category'">
                   <div class="text-lg font-bold w-6 text-center flex-shrink-0" style="color: var(--color-text-muted);">{{ idx + 1 }}</div>
                   <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
                     [style.background]="(getCat(exp.categoryId)?.color ?? '#6B7280') + '20'">
@@ -251,7 +252,8 @@ const WORK_HOURS_PER_YEAR = 52 * 40; // 2080 hours
               @for (exp of expensesWithHours(); track exp._id) {
                 <div class="flex items-center gap-3 py-2.5 px-3 rounded-xl transition-colors duration-150"
                   style="border: 1px solid transparent; cursor: pointer;"
-                  (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category"
+                  ftClickable (click)="openCategoryDrill(exp.categoryId)" ftTip="See all purchases in this category"
+                  [attr.aria-label]="'See all purchases in ' + exp.title + '’s category'"
                   onmouseenter="this.style.borderColor='var(--color-border)'; this.style.background='var(--color-bg-secondary)'"
                   onmouseleave="this.style.borderColor='transparent'; this.style.background='transparent'">
                   <div class="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"

@@ -3,6 +3,7 @@ import { IExpense } from './expense.model';
 import { CreateExpenseInput, UpdateExpenseInput } from './expense.validator';
 import { getCategoryName } from '../../constants/categories';
 import { getCurrentMonthRange } from '../../utils/date.utils';
+import { recordActivity } from '../activity/activity.service';
 
 const expenseRepository = new ExpenseRepository();
 
@@ -22,7 +23,9 @@ export class ExpenseService {
   }
 
   async createExpense(userId: string, data: CreateExpenseInput): Promise<IExpense> {
-    return expenseRepository.create({ ...data, userId });
+    const expense = await expenseRepository.create({ ...data, userId });
+    await recordActivity(userId, 'created', 'expense', expense);
+    return expense;
   }
 
   async updateExpense(userId: string, expenseId: string, data: UpdateExpenseInput): Promise<IExpense> {
@@ -32,6 +35,7 @@ export class ExpenseService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'updated', 'expense', expense);
     return expense;
   }
 
@@ -42,6 +46,7 @@ export class ExpenseService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'deleted', 'expense', expense);
   }
 
   async getAnalyticsSummary(userId: string, query: Record<string, string | undefined>) {

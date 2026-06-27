@@ -8,7 +8,9 @@
     "prebuild:prod": "node scripts/set-env.js",
     "build:prod": "ng build --configuration production",
     "watch": "ng build --watch --configuration development",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "private": true,
   "dependencies": {
@@ -40,6 +42,7 @@
     "postcss": "^8.4.33",
     "tailwindcss": "^3.4.1",
     "typescript": "5.8",
-    "typescript-eslint": "^8.61.1"
+    "typescript-eslint": "^8.61.1",
+    "vitest": "^4.1.9"
   }
 }

@@ -10,6 +10,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { DashboardAnalytics, Expense, EXPENSE_CATEGORIES, ListResult } from '../../shared/types/index';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'amount' };
@@ -44,7 +45,7 @@ interface ReplayMoment {
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
+  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -110,6 +111,7 @@ interface ReplayMoment {
               [style.background]="card.gradient"
               [style.cursor]="card.drill ? 'pointer' : 'default'"
               [ftTip]="card.drill ? 'See the records behind this' : ''"
+              [ftClickable]="!!card.drill" [attr.aria-label]="card.drill ? 'See the records behind this metric' : null"
               (click)="onCardClick(card)">
               <div class="absolute top-0 right-0 w-32 h-32 rounded-full pointer-events-none opacity-20"
                 style="background: rgba(255,255,255,0.3); transform: translate(30%, -30%); filter: blur(20px);"></div>
@@ -159,6 +161,7 @@ interface ReplayMoment {
                   [style.border]="'1px solid ' + (moment.type === 'peak' ? 'rgba(239,68,68,0.2)' : moment.type === 'saving' ? 'rgba(16,185,129,0.2)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.2)' : 'rgba(139,92,246,0.2)')"
                   [style.cursor]="moment.categoryId ? 'pointer' : 'default'"
                   [ftTip]="moment.categoryId ? 'See this category’s expenses' : ''"
+                  [ftClickable]="!!moment.categoryId" [attr.aria-label]="moment.categoryId ? 'See this category’s expenses' : null"
                   (click)="onMomentClick(moment)">
                   <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl"
                     [style.background]="moment.type === 'peak' ? 'rgba(239,68,68,0.15)' : moment.type === 'saving' ? 'rgba(16,185,129,0.15)' : moment.type === 'mistake' ? 'rgba(245,158,11,0.15)' : 'rgba(139,92,246,0.15)'">
@@ -208,7 +211,7 @@ interface ReplayMoment {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @for (cat of topCategories(); track cat.categoryId) {
               <div class="flex items-center gap-3 p-3 rounded-xl" style="background: var(--color-bg-secondary); cursor: pointer;"
-                (click)="openCategoryDrill(cat.categoryId)" ftTip="See every expense in this category">
+                ftClickable (click)="openCategoryDrill(cat.categoryId)" ftTip="See every expense in this category" aria-label="See every expense in this category">
                 <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 text-lg"
                   [style.background]="catColor(cat.categoryId) + '20'">
                   {{ catIcon(cat.categoryId) }}

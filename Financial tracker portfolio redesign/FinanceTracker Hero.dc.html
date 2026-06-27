@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=switzer@400,500,600,700&f[]=zodiak@400,500,700,800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;}
+@keyframes floatA{0%,100%{transform:translate(0,0) rotate(0);}50%{transform:translate(-14px,-18px) rotate(6deg);}}
+@keyframes floatB{0%,100%{transform:translate(0,0);}50%{transform:translate(12px,14px);}}
+@keyframes sheen{0%{transform:translateX(-120%) rotate(8deg);}55%,100%{transform:translateX(260%) rotate(8deg);}}
+@keyframes breathe{0%,100%{transform:scale(1);}50%{transform:scale(1.04);}}
+</style>
+</helmet>
+
+<!-- INTRO -->
+<div style="position:absolute;left:40px;top:0;width:2440px;font-family:'Switzer',sans-serif;">
+  <div style="font-family:'Switzer',sans-serif;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:#B0918A;">FinanceTracker · Hero direction · pick one, then we build the grid</div>
+  <h1 style="font-family:'Clash Display',sans-serif;font-size:42px;line-height:1.02;margin:8px 0 6px;color:#2A1A1C;font-weight:700;letter-spacing:-.02em;">A hero worth highlighting</h1>
+  <p style="margin:0;font-size:15px;line-height:1.5;color:#7A6862;max-width:860px;">Back in your warm world — but the banner is an organic, non&#8209;geometric shape (straight edges into curved ones, no boxes, no circles) with a typeface you've not been served before. Two takes below.</p>
+</div>
+
+<!-- ============ OPTION 1 — BLOOM ============ -->
+<div style="position:absolute;left:40px;top:170px;width:1180px;font-family:'Switzer',sans-serif;">
+  <div data-drags-parent="1" style="display:flex;align-items:center;gap:11px;margin-bottom:12px;cursor:grab;">
+    <span style="font-family:'Clash Display',sans-serif;font-weight:700;font-size:19px;color:#2A1A1C;">01 · BLOOM</span>
+    <span style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#B0918A;">warm petal · Clash Display</span>
+  </div>
+
+  <div style="position:relative;background:#FBEFE9;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(120,60,50,.1);">
+    <!-- top bar -->
+    <div style="position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:20px 28px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="width:28px;height:28px;border-radius:9px 9px 9px 3px;background:linear-gradient(135deg,#FF6B4A,#F23E5C);display:flex;align-items:center;justify-content:center;font-family:'Clash Display',sans-serif;font-weight:700;font-size:12px;color:#fff;">FT</span>
+        <span style="font-family:'Clash Display',sans-serif;font-weight:600;font-size:16px;color:#2A1A1C;">FinanceTracker</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;color:#9A8580;font-size:12.5px;">
+        <span style="letter-spacing:.1em;">FRI 27 JUN 2026</span>
+        <span style="width:30px;height:30px;border-radius:50% 50% 50% 4px;background:linear-gradient(135deg,#2A1A1C,#5A3A3C);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:12px;">S</span>
+      </div>
+    </div>
+
+    <!-- hero stage -->
+    <div style="position:relative;padding:14px 28px 40px;min-height:470px;">
+      <!-- ambient organic accents -->
+      <div style="position:absolute;top:30px;right:60px;width:150px;height:150px;border-radius:60% 40% 50% 50%;background:radial-gradient(circle at 40% 35%,rgba(242,169,59,.55),rgba(242,169,59,0));filter:blur(8px);animation:floatA 11s ease-in-out infinite;"></div>
+      <div style="position:absolute;bottom:40px;left:30px;width:120px;height:120px;border-radius:50% 60% 45% 55%;background:radial-gradient(circle at 50% 50%,rgba(124,92,203,.4),rgba(124,92,203,0));filter:blur(10px);animation:floatB 13s ease-in-out infinite;"></div>
+
+      <div style="position:relative;z-index:1;font-family:'Switzer',sans-serif;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#B0918A;margin:6px 0 14px;">June 2026 · Control deck</div>
+
+      <!-- the organic petal banner -->
+      <div style="position:relative;z-index:2;">
+        <div style="position:absolute;inset:0;transform:translate(18px,16px);border-radius:36px 200px 90px 200px;background:linear-gradient(135deg,rgba(255,107,74,.22),rgba(232,68,126,.18));"></div>
+        <div style="position:relative;overflow:hidden;border-radius:36px 200px 90px 200px;background:linear-gradient(128deg,#FF6B4A 0%,#FB4F62 48%,#E8447E 100%);padding:46px 56px 50px;box-shadow:0 30px 70px rgba(232,68,126,.34);">
+          <div style="position:absolute;top:0;left:0;width:42%;height:160%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.34),transparent);animation:sheen 6s ease-in-out infinite;pointer-events:none;"></div>
+          <div style="position:absolute;right:-30px;bottom:-50px;width:240px;height:240px;border-radius:50%;border:1.5px solid rgba(255,255,255,.18);"></div>
+          <div style="position:relative;">
+            <div style="font-family:'Switzer',sans-serif;font-size:16px;color:rgba(255,255,255,.9);font-weight:500;margin-bottom:18px;">Good evening, Sai 🌙</div>
+            <div style="font-family:'Switzer',sans-serif;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.72);margin-bottom:6px;">Your net flow this month</div>
+            <div data-count="21863" data-neg="1" style="font-family:'Clash Display',sans-serif;font-weight:600;font-size:92px;line-height:.94;letter-spacing:-.03em;color:#fff;">-&#8377;21,863</div>
+            <div style="display:flex;align-items:center;gap:26px;margin-top:24px;font-family:'Switzer',sans-serif;">
+              <span style="display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;"><span style="width:9px;height:9px;border-radius:50% 50% 50% 2px;background:#FFE08A;"></span><b style="font-weight:600;">In</b> &#8377;0</span>
+              <span style="display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;"><span style="width:9px;height:9px;border-radius:50% 50% 2px 50%;background:#FFD2C0;"></span><b style="font-weight:600;">Out</b> &#8377;21,863</span>
+              <span style="display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;"><span style="width:9px;height:9px;border-radius:2px 50% 50% 50%;background:#FFC9DC;"></span><b style="font-weight:600;">Saved</b> 0%</span>
+            </div>
+          </div>
+          <!-- organic score badge -->
+          <div style="position:absolute;right:40px;top:40px;text-align:center;padding:18px 26px;border-radius:50% 50% 50% 8px;background:rgba(255,255,255,.16);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.28);">
+            <div style="font-family:'Clash Display',sans-serif;font-weight:700;font-size:38px;color:#fff;line-height:1;">40<span style="font-size:15px;opacity:.8;">/100</span></div>
+            <div style="font-family:'Switzer',sans-serif;font-size:11px;color:rgba(255,255,255,.9);margin-top:4px;letter-spacing:.06em;">Under pressure</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="position:relative;z-index:2;display:flex;gap:12px;margin-top:30px;font-family:'Switzer',sans-serif;">
+        <button style="cursor:pointer;border:none;font-weight:600;font-size:14px;color:#fff;padding:13px 24px;border-radius:14px 14px 14px 4px;background:#2A1A1C;" style-hover="transform:translateY(-2px);">+ Add expense</button>
+        <button style="cursor:pointer;font-weight:600;font-size:14px;color:#2A1A1C;padding:13px 22px;border-radius:4px 14px 14px 14px;background:transparent;border:1.5px solid rgba(42,26,28,.18);" style-hover="background:rgba(42,26,28,.05);">See breakdown →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ OPTION 2 — QUILL ============ -->
+<div style="position:absolute;left:1260px;top:170px;width:1180px;font-family:'Switzer',sans-serif;">
+  <div data-drags-parent="1" style="display:flex;align-items:center;gap:11px;margin-bottom:12px;cursor:grab;">
+    <span style="font-family:'Zodiak',serif;font-weight:700;font-size:19px;color:#2A1A1C;">02 · QUILL</span>
+    <span style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#B0918A;">editorial leaf · Zodiak serif</span>
+  </div>
+
+  <div style="position:relative;background:#FCF5EF;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(120,60,50,.1);">
+    <!-- top bar -->
+    <div style="position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:20px 28px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="width:28px;height:28px;border-radius:9px 9px 3px 9px;background:linear-gradient(135deg,#F23E5C,#C8324A);display:flex;align-items:center;justify-content:center;font-family:'Zodiak',serif;font-weight:700;font-size:13px;color:#fff;">F</span>
+        <span style="font-family:'Zodiak',serif;font-weight:600;font-size:16px;color:#2A1A1C;">FinanceTracker</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;color:#9A8580;font-size:12.5px;">
+        <span style="letter-spacing:.1em;">FRI 27 JUN 2026</span>
+        <span style="width:30px;height:30px;border-radius:50% 50% 4px 50%;background:linear-gradient(135deg,#2A1A1C,#5A3A3C);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:12px;">S</span>
+      </div>
+    </div>
+
+    <!-- hero stage -->
+    <div style="position:relative;padding:26px 36px 44px;min-height:458px;display:flex;flex-direction:column;justify-content:center;">
+      <div style="position:absolute;top:-20px;right:-10px;width:300px;height:300px;border-radius:42% 58% 38% 62% / 55% 42% 58% 45%;background:radial-gradient(circle at 60% 40%,rgba(242,62,92,.12),rgba(242,62,92,0) 70%);animation:breathe 12s ease-in-out infinite;"></div>
+
+      <div style="position:relative;z-index:1;max-width:560px;">
+        <div style="font-family:'Switzer',sans-serif;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:#B0918A;margin-bottom:16px;">Good evening, Sai</div>
+        <h2 style="font-family:'Zodiak',serif;font-weight:700;font-size:58px;line-height:1.02;letter-spacing:-.01em;color:#2A1A1C;margin:0 0 8px;">Your month is<br>running <span style="font-style:italic;color:#E8447E;">hot.</span></h2>
+        <p style="font-family:'Switzer',sans-serif;font-size:16px;line-height:1.5;color:#7A6862;margin:14px 0 0;max-width:430px;">You're <b style="color:#2A1A1C;">-&#8377;21,863</b> down — spending without anything coming in. Here's where it's leaking.</p>
+      </div>
+
+      <!-- organic leaf score + stats -->
+      <div style="position:relative;z-index:1;display:flex;align-items:center;gap:30px;margin-top:34px;">
+        <div style="position:relative;width:200px;height:150px;flex:none;">
+          <div style="position:absolute;inset:0;border-radius:96px 18px 96px 18px;background:#F1DED2;overflow:hidden;box-shadow:inset 0 2px 10px rgba(120,60,50,.08);">
+            <div data-grow style="position:absolute;left:0;top:0;bottom:0;width:40%;background:linear-gradient(120deg,#FF6B4A,#E8447E);"></div>
+          </div>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <div style="display:flex;align-items:baseline;gap:3px;"><span style="font-family:'Zodiak',serif;font-weight:800;font-size:52px;line-height:1;color:#2A1A1C;mix-blend-mode:overlay;">40</span><span style="font-family:'Zodiak',serif;font-weight:600;font-size:18px;color:#6A4F48;">/100</span></div>
+            <div style="font-family:'Switzer',sans-serif;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#7A5C54;margin-top:4px;">Under pressure</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;align-items:baseline;gap:10px;"><span style="font-family:'Switzer',sans-serif;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#B0918A;width:54px;">Out</span><span style="font-family:'Zodiak',serif;font-weight:600;font-size:26px;color:#2A1A1C;">&#8377;21,863</span></div>
+          <div style="display:flex;align-items:baseline;gap:10px;"><span style="font-family:'Switzer',sans-serif;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#B0918A;width:54px;">In</span><span style="font-family:'Zodiak',serif;font-weight:600;font-size:26px;color:#2FA56A;">&#8377;0</span></div>
+          <div style="display:flex;align-items:baseline;gap:10px;"><span style="font-family:'Switzer',sans-serif;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#B0918A;width:54px;">Saved</span><span style="font-family:'Zodiak',serif;font-weight:600;font-size:26px;color:#2A1A1C;">0%</span></div>
+        </div>
+      </div>
+
+      <div style="position:relative;z-index:1;display:flex;gap:12px;margin-top:34px;font-family:'Switzer',sans-serif;">
+        <button style="cursor:pointer;border:none;font-weight:600;font-size:14px;color:#fff;padding:13px 24px;border-radius:16px 16px 4px 16px;background:linear-gradient(120deg,#FF6B4A,#E8447E);" style-hover="transform:translateY(-2px);">+ Add expense</button>
+        <button style="cursor:pointer;font-weight:600;font-size:14px;color:#2A1A1C;padding:13px 22px;border-radius:16px 4px 16px 16px;background:transparent;border:1.5px solid rgba(42,26,28,.18);" style-hover="background:rgba(42,26,28,.05);">See breakdown →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  componentDidMount() {
+    const fmt = (n) => Math.round(n).toLocaleString('en-IN');
+    setTimeout(() => {
+      document.querySelectorAll('[data-count]').forEach((el) => {
+        const tgt = parseFloat(el.getAttribute('data-count'));
+        const neg = el.getAttribute('data-neg') === '1';
+        const dur = 1300, t0 = performance.now();
+        const tk = (t) => {
+          const p = Math.min(1, (t - t0) / dur);
+          const e = 1 - Math.pow(1 - p, 3);
+          el.textContent = (neg ? '-' : '') + '₹' + fmt(tgt * e);
+          if (p < 1) requestAnimationFrame(tk);
+        };
+        requestAnimationFrame(tk);
+      });
+      document.querySelectorAll('[data-grow]').forEach((el) => {
+        el.style.width = '0%';
+        el.style.transition = 'width 1.5s cubic-bezier(.2,.7,.2,1)';
+        requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = '40%'; }));
+      });
+    }, 200);
+  }
+}
+</script>
+</body>
+</html>

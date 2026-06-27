@@ -7,6 +7,7 @@ import { DrillDownService, DrillRow } from '../../core/services/drill-down.servi
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { Expense, getCategoryById } from '../../shared/types/index';
 import { environment } from '../../../environments/environment';
 
@@ -19,7 +20,7 @@ interface ApiResp<T> { success: boolean; data: T; }
 @Component({
   selector: 'app-tags',
   standalone: true,
-  imports: [RouterLink, ProgressBarComponent, CurrencyFormatPipe, TooltipDirective],
+  imports: [RouterLink, ProgressBarComponent, CurrencyFormatPipe, TooltipDirective, ClickableDirective],
   template: `
     <div class="tg-page">
 
@@ -76,10 +77,12 @@ interface ApiResp<T> { success: boolean; data: T; }
             <h2 class="tg-section-title">Tag Cloud</h2>
             <div class="tg-cloud">
               @for (tag of data()!.tags; track tag.tag) {
-                <span class="tg-cloud-item"
+                <span class="tg-cloud-item" ftClickable
                   [style.fontSize.px]="cloudSize(tag.percentage)"
                   [style.opacity]="0.5 + tag.percentage / 100 * 0.5"
                   (click)="selectedTag.set(selectedTag() === tag.tag ? null : tag.tag)"
+                  [attr.aria-label]="'Filter by tag ' + tag.tag"
+                  [attr.aria-pressed]="selectedTag() === tag.tag"
                   [class.tg-cloud-item--active]="selectedTag() === tag.tag">
                   #{{ tag.tag }}
                 </span>
@@ -92,7 +95,7 @@ interface ApiResp<T> { success: boolean; data: T; }
             <h2 class="tg-section-title">Spending by Tag</h2>
             <div class="tg-bars">
               @for (tag of displayTags(); track tag.tag) {
-                <div class="tg-bar-row" style="cursor: pointer;" (click)="openTagDrill(tag.tag)" ftTip="See every expense with this tag">
+                <div class="tg-bar-row" style="cursor: pointer;" ftClickable (click)="openTagDrill(tag.tag)" ftTip="See every expense with this tag" [attr.aria-label]="'See every expense tagged ' + tag.tag">
                   <div class="tg-bar-label">
                     <span class="tg-bar-tag">#{{ tag.tag }}</span>
                     <span class="tg-bar-count">{{ tag.count }} tx</span>

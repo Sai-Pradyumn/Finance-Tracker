@@ -16,13 +16,14 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-debt',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, CurrencyFormatPipe, SkeletonComponent, ProgressBarComponent, BannerHeroComponent, TooltipDirective],
+  imports: [ReactiveFormsModule, DatePipe, CurrencyFormatPipe, SkeletonComponent, ProgressBarComponent, BannerHeroComponent, TooltipDirective, ClickableDirective],
   providers: [CurrencyFormatPipe],
   template: `
     <div class="ft-page stagger">
@@ -230,9 +231,8 @@ Chart.register(...registerables);
           } @else {
             @for (debt of activeDebts(); track debt._id) {
               <div class="ft-card ft-card-lift group" style="position:relative;cursor:pointer;"
-                role="button" tabindex="0"
-                (click)="openAmortizationDrill(debt)"
-                (keydown.enter)="openAmortizationDrill(debt)">
+                ftClickable [attr.aria-label]="'View payoff schedule for ' + debt.lenderName"
+                (click)="openAmortizationDrill(debt)">
                 <div [style]="'position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:' + getDebtMeta(debt.type).color + ';box-shadow:0 0 0 3px ' + getDebtMeta(debt.type).color + '2e,0 0 10px ' + getDebtMeta(debt.type).color + '99;pointer-events:none;'"></div>
                 <div class="flex items-start justify-between gap-3 mb-4">
                   <div class="flex items-center gap-3">

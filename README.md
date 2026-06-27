@@ -168,7 +168,27 @@ cd client && npm start
 
 - **Frontend**: http://localhost:4200
 - **Backend API**: http://localhost:3000/api
-- **Health Check**: http://localhost:3000/health
+- **Health Check**: http://localhost:3000/health — returns `200` when the API and its MongoDB connection are healthy, and `503` (`{ status: "degraded" }`) when the database is unreachable, so load balancers and container orchestrators stop routing to an unhealthy instance.
+
+### 4. Seed demo data (optional)
+
+Provision a demo account pre-filled with a few months of realistic data (income, categorised expenses, current-month budgets, savings goals and subscriptions):
+
+```bash
+cd server && npm run seed          # uses $MONGO_URI, defaults to local Mongo
+```
+
+The script is **idempotent** — it find-or-creates the demo user and replaces only that user's data, so it is safe to re-run and never touches other accounts.
+
+```
+Demo login → demo@financetracker.app / Demo1234
+```
+
+In a Docker deployment, run it inside the backend container after the stack is up:
+
+```bash
+docker compose exec backend npm run seed:prod
+```
 
 ---
 

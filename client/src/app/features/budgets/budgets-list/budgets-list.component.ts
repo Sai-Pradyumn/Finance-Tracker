@@ -13,6 +13,7 @@ import { MonthYearPickerComponent } from '../../../shared/components/month-year-
 import { SelectDropdownComponent, SelectOption } from '../../../shared/components/select-dropdown/select-dropdown.component';
 import { SearchInputComponent } from '../../../shared/components/search-input/search-input.component';
 import { TooltipDirective } from '../../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../../shared/directives/clickable.directive';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { BannerHeroComponent, BannerKpi } from '../../../shared/components/banner-hero/banner-hero.component';
 import { BudgetStatus, ConfirmDialogConfig, Expense, getCategoryById } from '../../../shared/types/index';
@@ -25,7 +26,7 @@ const ACCENT = '#10B981';
   imports: [
     NgStyle, DecimalPipe, FormsModule,
     SkeletonComponent, ConfirmDialogComponent,
-    MonthYearPickerComponent, SelectDropdownComponent, SearchInputComponent, TooltipDirective,
+    MonthYearPickerComponent, SelectDropdownComponent, SearchInputComponent, TooltipDirective, ClickableDirective,
     CurrencyFormatPipe, BannerHeroComponent,
   ],
   providers: [CurrencyFormatPipe],
@@ -151,11 +152,11 @@ const ACCENT = '#10B981';
       } @else {
         <div class="budget-grid">
           @for (budget of viewBudgets(); track budget._id) {
-            <div class="budget-card" role="button" tabindex="0"
+            <div class="budget-card" ftClickable
+              [attr.aria-label]="'View spending for ' + getCategoryName(budget.categoryId)"
               [class.budget-card--over]="budget.isOverBudget"
               [class.budget-card--warn]="!budget.isOverBudget && budget.utilization > 80"
-              (click)="openBudgetDrill(budget)"
-              (keydown.enter)="openBudgetDrill(budget)">
+              (click)="openBudgetDrill(budget)">
 
               <!-- Color accent bar -->
               <div class="budget-card__bar"

@@ -6,6 +6,7 @@ import { CalendarService, DayFinancialData } from './calendar.service';
 import { ToastService } from '../../core/services/toast.service';
 import { NotesService, Note } from '../notes/notes.service';
 import { AttachmentService, Attachment } from '../attachments/attachment.service';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 interface CalendarDay {
   date: Date;
@@ -34,7 +35,7 @@ function localDateStr(d: Date): string {
 @Component({
   selector: 'app-calendar',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, TitleCasePipe, RouterLink, FormsModule],
+  imports: [DatePipe, DecimalPipe, TitleCasePipe, RouterLink, FormsModule, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -121,6 +122,7 @@ function localDateStr(d: Date): string {
                 [style.opacity]="day.isCurrentMonth ? '1' : '0.38'"
                 [style.border-bottom]="'1px solid var(--color-border)'"
                 [style.border-right]="'1px solid var(--color-border)'"
+                ftClickable [attr.aria-label]="'View ' + day.dateStr"
                 (click)="selectDay(day)">
 
                 <!-- Date number -->

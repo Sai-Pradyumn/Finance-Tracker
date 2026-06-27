@@ -11,6 +11,8 @@ import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { DashboardAnalytics, CashFlowData, SpendingTrend, FinancialScore, Expense, getCategoryById, formatCurrency } from '../../shared/types/index';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { RingProgressComponent } from '../../shared/components/ring-progress/ring-progress.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -19,7 +21,7 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-analytics',
   standalone: true,
-  imports: [DecimalPipe, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent, ProgressBarComponent],
+  imports: [DecimalPipe, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent, ProgressBarComponent, RingProgressComponent, ClickableDirective],
   styles: [`
     .an-dot { width: 7px; height: 7px; border-radius: 50%; background: #6366F1; box-shadow: 0 0 6px rgba(99,102,241,0.5); flex-shrink: 0; }
 
@@ -75,21 +77,11 @@ Chart.register(...registerables);
             <app-skeleton variant="text" [lines]="6" />
           } @else if (financialScore()) {
             <div class="flex flex-col items-center">
-              <div class="relative flex items-center justify-center" style="width:9rem;height:9rem;">
-                <svg style="width:9rem;height:9rem;transform:rotate(-90deg);" viewBox="0 0 120 120">
-                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border)" stroke-width="8"/>
-                  <circle cx="60" cy="60" r="50" fill="none"
-                    [attr.stroke]="scoreColor()"
-                    stroke-width="8" stroke-linecap="round"
-                    [attr.stroke-dasharray]="314"
-                    [attr.stroke-dashoffset]="314 - (314 * (financialScore()!.score / 100))"
-                    style="transition:stroke-dashoffset 1s ease;"/>
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                  <span style="font-family:'JetBrains Mono',monospace;font-size:2.25rem;font-weight:800;color:var(--color-text-primary);line-height:1;">{{ financialScore()!.score }}</span>
-                  <span style="font-size:0.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-top:2px;" [style.color]="scoreColor()">{{ financialScore()!.grade }}</span>
-                </div>
-              </div>
+              <app-ring-progress [value]="financialScore()!.score" [size]="144" [stroke]="9"
+                [color]="scoreColor()" label="Financial health score out of 100">
+                <span style="font-family:'JetBrains Mono',monospace;font-size:2.25rem;font-weight:800;color:var(--color-text-primary);line-height:1;">{{ financialScore()!.score }}</span>
+                <span style="font-size:0.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-top:2px;" [style.color]="scoreColor()">{{ financialScore()!.grade }}</span>
+              </app-ring-progress>
 
               <div class="grid grid-cols-2 gap-2 mt-5 w-full">
                 <div class="rounded-xl p-3 text-center" style="background:var(--color-bg-secondary);">
@@ -214,9 +206,9 @@ Chart.register(...registerables);
           } @else if (dashboardData()) {
             <div class="space-y-3">
               @for (cat of dashboardData()!.topCategories.slice(0, 8); track cat.categoryId) {
-                <div class="an-cat-row an-cat-row--click" role="button" tabindex="0"
+                <div class="an-cat-row an-cat-row--click" ftClickable
                   (click)="openCategoryDrill(cat.categoryId, cat.categoryName)"
-                  (keydown.enter)="openCategoryDrill(cat.categoryId, cat.categoryName)">
+                  [attr.aria-label]="'View transactions for ' + cat.categoryName">
                   <div class="an-cat-icon" [style.background]="getCategoryColor(cat.categoryId) + '18'">{{ getCategoryIcon(cat.categoryId) }}</div>
                   <div class="flex-1 min-w-0">
                     <div class="flex justify-between items-baseline mb-1.5">

@@ -2,6 +2,7 @@ import { IncomeRepository } from './income.repository';
 import { IIncome } from './income.model';
 import { CreateIncomeInput, UpdateIncomeInput } from './income.validator';
 import { getCurrentMonthRange } from '../../utils/date.utils';
+import { recordActivity } from '../activity/activity.service';
 
 const incomeRepository = new IncomeRepository();
 
@@ -21,7 +22,9 @@ export class IncomeService {
   }
 
   async createIncome(userId: string, data: CreateIncomeInput): Promise<IIncome> {
-    return incomeRepository.create({ ...data, userId });
+    const income = await incomeRepository.create({ ...data, userId });
+    await recordActivity(userId, 'created', 'income', income);
+    return income;
   }
 
   async updateIncome(userId: string, incomeId: string, data: UpdateIncomeInput): Promise<IIncome> {
@@ -31,6 +34,7 @@ export class IncomeService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'updated', 'income', income);
     return income;
   }
 
@@ -41,6 +45,7 @@ export class IncomeService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'deleted', 'income', income);
   }
 
   async getSummaryForPeriod(userId: string, startDate: Date, endDate: Date) {

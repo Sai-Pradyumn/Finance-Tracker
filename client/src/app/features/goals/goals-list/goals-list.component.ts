@@ -11,6 +11,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { SelectDropdownComponent, SelectOption } from '../../../shared/components/select-dropdown/select-dropdown.component';
 import { SearchInputComponent } from '../../../shared/components/search-input/search-input.component';
 import { TooltipDirective } from '../../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../../shared/directives/clickable.directive';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../../shared/components/progress-bar/progress-bar.component';
 import { BannerHeroComponent, BannerKpi } from '../../../shared/components/banner-hero/banner-hero.component';
@@ -24,7 +25,7 @@ const ACCENT = '#00D4AA';
   imports: [
     FormsModule, NgStyle, DecimalPipe,
     SkeletonComponent, ConfirmDialogComponent,
-    SelectDropdownComponent, SearchInputComponent, TooltipDirective,
+    SelectDropdownComponent, SearchInputComponent, TooltipDirective, ClickableDirective,
     CurrencyFormatPipe, ProgressBarComponent,
     BannerHeroComponent,
   ],
@@ -200,10 +201,9 @@ const ACCENT = '#00D4AA';
         <div class="goals-grid">
           @for (goal of viewGoals(); track goal._id) {
             <div class="goal-card" [class.goal-card--done]="goal.isCompleted"
-              role="button" tabindex="0"
+              ftClickable [attr.aria-label]="'View contributions for ' + goal.title"
               [style.--goal-color]="goal.color || '#00D4AA'"
-              (click)="openContributionsDrill(goal)"
-              (keydown.enter)="openContributionsDrill(goal)">
+              (click)="openContributionsDrill(goal)">
 
               <!-- Color accent top bar -->
               <div class="goal-accent-bar" [style.background]="goal.isCompleted ? '#10B981' : (goal.color || '#00D4AA')"></div>

@@ -9,6 +9,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { Expense, DashboardAnalytics, ListResult, getCategoryById } from '../../shared/types/index';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'amount' };
@@ -38,7 +39,7 @@ interface DriftMetric {
 @Component({
   selector: 'app-archaeology',
   standalone: true,
-  imports: [DecimalPipe, DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
+  imports: [DecimalPipe, DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -114,7 +115,7 @@ interface DriftMetric {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
           <!-- 1 Year Ago -->
-          <div class="ft-card" style="cursor: pointer;" (click)="openYearDrill(1)" ftTip="See all transactions from this window">
+          <div class="ft-card" style="cursor: pointer;" ftClickable (click)="openYearDrill(1)" ftTip="See all transactions from this window" aria-label="See all transactions from one year ago">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <p class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">1 Year Ago</p>
@@ -161,7 +162,7 @@ interface DriftMetric {
           </div>
 
           <!-- 2 Years Ago -->
-          <div class="ft-card" style="cursor: pointer;" (click)="openYearDrill(2)" ftTip="See all transactions from this window">
+          <div class="ft-card" style="cursor: pointer;" ftClickable (click)="openYearDrill(2)" ftTip="See all transactions from this window" aria-label="See all transactions from two years ago">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <p class="text-xs font-bold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">2 Years Ago</p>
@@ -231,7 +232,7 @@ interface DriftMetric {
             </p>
             <div class="space-y-4">
               @for (m of driftMetrics(); track m.categoryId) {
-                <div style="cursor: pointer;" (click)="openPastCategoryDrill(m.categoryId)" ftTip="See last year's spending in this category">
+                <div style="cursor: pointer;" ftClickable (click)="openPastCategoryDrill(m.categoryId)" ftTip="See last year's spending in this category" [attr.aria-label]="'See last year’s spending in ' + m.name">
                   <div class="flex items-center justify-between mb-1">
                     <div class="flex items-center gap-2">
                       <span class="text-base">{{ m.icon }}</span>
@@ -291,7 +292,7 @@ interface DriftMetric {
                       [style.borderColor]="getCat(item.categoryId)?.color ?? '#6B7280'">
                     </div>
                     <div class="p-3 rounded-xl" style="border: 1px solid var(--color-border); background: var(--color-bg-secondary); cursor: pointer;"
-                      (click)="openYearDrill(item.yearsAgo)" ftTip="See all transactions from that window">
+                      ftClickable (click)="openYearDrill(item.yearsAgo)" ftTip="See all transactions from that window" aria-label="See all transactions from that window">
                       <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
                           <span class="text-lg">{{ getCat(item.categoryId)?.icon ?? '📦' }}</span>

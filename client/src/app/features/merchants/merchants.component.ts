@@ -16,6 +16,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { Expense, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -36,7 +37,7 @@ interface MerchantStat {
 @Component({
   selector: 'app-merchants',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, SkeletonComponent, BannerHeroComponent, ProgressBarComponent],
+  imports: [FormsModule, DecimalPipe, CurrencyFormatPipe, SkeletonComponent, BannerHeroComponent, ProgressBarComponent, ClickableDirective],
   styles: [`
     .ft-merchant-drill {
       width: 100%; margin-bottom: 1rem; padding: 0.6rem 0.75rem;
@@ -133,7 +134,9 @@ interface MerchantStat {
               @for (m of filteredMerchants(); track m.name; let rank = $index) {
                 <div class="ft-card ft-card-lift cursor-pointer"
                   style="padding:1rem;"
-                  (click)="selectedMerchant.set(m)"
+                  ftClickable (click)="selectedMerchant.set(m)"
+                  [attr.aria-label]="'View details for ' + m.name"
+                  [attr.aria-pressed]="selectedMerchant()?.name === m.name"
                   [style.borderColor]="selectedMerchant()?.name === m.name ? '#FF5C5C' : ''"
                   [style.background]="selectedMerchant()?.name === m.name ? 'rgba(255,92,92,0.03)' : ''">
 

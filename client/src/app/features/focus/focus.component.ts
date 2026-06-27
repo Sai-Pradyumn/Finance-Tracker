@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { RingProgressComponent } from '../../shared/components/ring-progress/ring-progress.component';
 import { forkJoin } from 'rxjs';
 import { AnalyticsService } from '../analytics/services/analytics.service';
 import { GoalService } from '../goals/services/goal.service';
@@ -35,7 +36,7 @@ const SESSION_SECONDS = 600; // 10 minutes
 @Component({
   selector: 'app-focus',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, RingProgressComponent],
   template: `
     <!-- Full-screen ambient overlay -->
     <div class="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden"
@@ -97,23 +98,12 @@ const SESSION_SECONDS = 600; // 10 minutes
         <div class="w-full max-w-lg px-6 flex flex-col items-center" style="min-height: 100vh; justify-content: center;">
 
           <!-- Timer ring -->
-          <div class="relative w-20 h-20 mb-6">
-            <svg viewBox="0 0 80 80" class="w-full h-full" style="transform: rotate(-90deg);">
-              <circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="4"/>
-              <circle cx="40" cy="40" r="34" fill="none"
-                stroke="rgba(255,255,255,0.8)"
-                stroke-width="4"
-                stroke-linecap="round"
-                [attr.stroke-dasharray]="213"
-                [attr.stroke-dashoffset]="213 - (213 * timeRemaining() / SESSION_SECONDS)"
-                style="transition: stroke-dashoffset 1s linear;"/>
-            </svg>
-            <div class="absolute inset-0 flex items-center justify-center">
-              <span class="text-sm font-bold text-white" style="font-family: 'JetBrains Mono', monospace;">
-                {{ formatTime() }}
-              </span>
-            </div>
-          </div>
+          <app-ring-progress class="mb-6" [value]="timerProgress()" [size]="80" [stroke]="4"
+            color="rgba(255,255,255,0.85)" trackColor="rgba(255,255,255,0.15)" label="Session time remaining">
+            <span class="text-sm font-bold text-white" style="font-family: 'JetBrains Mono', monospace;">
+              {{ formatTime() }}
+            </span>
+          </app-ring-progress>
 
           <!-- Slide indicator -->
           <div class="flex items-center gap-2 mb-8">
@@ -336,6 +326,9 @@ export class FocusComponent implements OnInit, OnDestroy {
   readonly dashboard = this._dashboard.asReadonly();
 
   currentSlideKey = computed((): SlideKey => SLIDES[this.currentSlide()].key);
+
+  /** Timer ring fill (0–100) — proportion of the session still remaining. */
+  timerProgress = computed(() => (this.timeRemaining() / SESSION_SECONDS) * 100);
 
   ambientBg = computed((): string => {
     const base = 'radial-gradient(ellipse at 20% 50%, rgba(139,92,246,0.15) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, rgba(255,92,92,0.1) 0%, transparent 60%)';

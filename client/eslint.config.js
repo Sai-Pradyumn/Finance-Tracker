@@ -16,7 +16,9 @@ module.exports = tseslint.config(
     ],
     processor: angular.processInlineTemplates,
     rules: {
-      '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
+      // Shared attribute directives use the app's `ft` prefix by convention
+      // (ftTip, ftClickable); `app` is also accepted.
+      '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: ['app', 'ft'], style: 'camelCase' }],
       '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'app', style: 'kebab-case' }],
       '@typescript-eslint/no-explicit-any': 'warn',
       // Pre-existing debt in this previously-unlinted codebase — surfaced as

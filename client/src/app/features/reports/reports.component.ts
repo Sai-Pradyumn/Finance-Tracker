@@ -13,6 +13,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 import { MonthYearPickerComponent } from '../../shared/components/month-year-picker/month-year-picker.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { localIsoDate } from '../../shared/utils/date.utils';
 import { Expense, Income, getCategoryById } from '../../shared/types/index';
 
@@ -21,7 +22,7 @@ const RPT_MONTHS = ['January','February','March','April','May','June','July','Au
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [FormsModule, NgClass, NgStyle, DecimalPipe, SkeletonComponent, EmptyStateComponent, MonthYearPickerComponent, CurrencyFormatPipe, ProgressBarComponent],
+  imports: [FormsModule, NgClass, NgStyle, DecimalPipe, SkeletonComponent, EmptyStateComponent, MonthYearPickerComponent, CurrencyFormatPipe, ProgressBarComponent, ClickableDirective],
   styles: [`
     .rpt-stat { cursor: pointer; transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s ease, border-color 0.2s ease; }
     .rpt-stat:hover { transform: translateY(-3px); box-shadow: 0 12px 32px rgba(0,0,0,0.12); }
@@ -113,8 +114,8 @@ const RPT_MONTHS = ['January','February','March','April','May','June','July','Au
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
           <!-- Total Income -->
-          <div class="ft-card rpt-stat" role="button" tabindex="0" style="display:flex;flex-direction:column;gap:0.5rem;"
-            (click)="openIncomeDrill()" (keydown.enter)="openIncomeDrill()">
+          <div class="ft-card rpt-stat" ftClickable aria-label="View income transactions" style="display:flex;flex-direction:column;gap:0.5rem;"
+            (click)="openIncomeDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: rgba(22,163,74,0.1);">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -133,8 +134,8 @@ const RPT_MONTHS = ['January','February','March','April','May','June','July','Au
           </div>
 
           <!-- Total Expenses -->
-          <div class="ft-card rpt-stat" role="button" tabindex="0" style="display:flex;flex-direction:column;gap:0.5rem;"
-            (click)="openExpensesDrill()" (keydown.enter)="openExpensesDrill()">
+          <div class="ft-card rpt-stat" ftClickable aria-label="View expense transactions" style="display:flex;flex-direction:column;gap:0.5rem;"
+            (click)="openExpensesDrill()">
             <div class="flex items-center justify-between">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: rgba(255,92,92,0.1);">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FF5C5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -209,9 +210,9 @@ const RPT_MONTHS = ['January','February','March','April','May','June','July','Au
           } @else {
             <div class="space-y-3">
               @for (cat of report()!.categoryBreakdown; track cat.categoryId) {
-                <div class="flex items-center gap-3 rpt-cat-row" role="button" tabindex="0"
-                  (click)="openExpensesDrill(cat.categoryId, cat.categoryName)"
-                  (keydown.enter)="openExpensesDrill(cat.categoryId, cat.categoryName)">
+                <div class="flex items-center gap-3 rpt-cat-row" ftClickable
+                  [attr.aria-label]="'View transactions for ' + cat.categoryName"
+                  (click)="openExpensesDrill(cat.categoryId, cat.categoryName)">
                   <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0"
                     [ngStyle]="{ background: getCategoryColor(cat.categoryId) + '18' }">
                     {{ getCategoryIcon(cat.categoryId) }}

@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import path from 'path';
+import mongoose from 'mongoose';
 import { env } from './config/environment';
 import { globalRateLimit } from './middleware/rate-limit.middleware';
 import { errorMiddleware, notFoundMiddleware } from './middleware/error.middleware';
@@ -58,8 +59,18 @@ app.use(cookieParser());
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(globalRateLimit);
 
+// Liveness + readiness in one: reports the Mongo connection state and returns
+// 503 when the DB isn't connected, so orchestrators (Docker/K8s/Render) stop
+// routing traffic to an instance that can't serve requests.
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), env: env.NODE_ENV });
+  const states: Record<number, string> = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting', 99: 'uninitialized' };
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ok' : 'degraded',
+    db: states[mongoose.connection.readyState] ?? 'unknown',
+    timestamp: new Date().toISOString(),
+    env: env.NODE_ENV,
+  });
 });
 
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), {

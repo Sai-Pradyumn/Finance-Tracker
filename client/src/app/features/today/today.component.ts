@@ -14,6 +14,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { Expense, BudgetStatus, Subscription, ListResult, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -56,7 +57,7 @@ const CATEGORY_ICONS: Record<string, string> = {
 @Component({
   selector: 'app-today',
   standalone: true,
-  imports: [CommonModule, RouterLink, ProgressBarComponent, TooltipDirective],
+  imports: [CommonModule, RouterLink, ProgressBarComponent, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -88,7 +89,7 @@ const CATEGORY_ICONS: Record<string, string> = {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger">
 
           <!-- Safe to spend -->
-          <div class="ft-card sm:col-span-1 animate-scale-in" style="cursor: pointer;" (click)="openMonthDrill()" ftTip="See this month's spending so far">
+          <div class="ft-card sm:col-span-1 animate-scale-in" ftClickable (click)="openMonthDrill()" ftTip="See this month's spending so far" aria-label="See this month's spending so far">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Safe to Spend Today</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace;" [style.color]="safeToSpendColor()">
               ₹{{ safeToSpend() | number:'1.0-0' }}
@@ -98,7 +99,7 @@ const CATEGORY_ICONS: Record<string, string> = {
           </div>
 
           <!-- Today spent -->
-          <div class="ft-card animate-scale-in" style="cursor: pointer;" (click)="openTodayDrill()" ftTip="See today's transactions">
+          <div class="ft-card animate-scale-in" ftClickable (click)="openTodayDrill()" ftTip="See today's transactions" aria-label="See today's transactions">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">Spent Today</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
               ₹{{ todayTotal() | number:'1.0-0' }}
@@ -109,7 +110,7 @@ const CATEGORY_ICONS: Record<string, string> = {
           </div>
 
           <!-- This week -->
-          <div class="ft-card animate-scale-in" style="cursor: pointer;" (click)="openWeekDrill()" ftTip="See this week's transactions">
+          <div class="ft-card animate-scale-in" ftClickable (click)="openWeekDrill()" ftTip="See this week's transactions" aria-label="See this week's transactions">
             <div class="text-xs font-semibold uppercase tracking-widest mb-1" style="color: var(--color-text-muted);">This Week</div>
             <div class="text-3xl font-bold" style="font-family: 'JetBrains Mono', monospace; color: var(--color-text-primary);">
               ₹{{ thisWeekTotal() | number:'1.0-0' }}
@@ -125,7 +126,7 @@ const CATEGORY_ICONS: Record<string, string> = {
           <h3 class="text-sm font-semibold mb-4" style="color: var(--color-text-primary);">This Week vs Last Week</h3>
           <div class="flex items-end gap-2 h-32">
             @for (bar of weekBars(); track bar.day; let i = $index) {
-              <div class="flex-1 flex flex-col items-center gap-1" style="cursor: pointer;" (click)="openDayDrill(i)" ftTip="See this day's transactions">
+              <div class="flex-1 flex flex-col items-center gap-1" ftClickable (click)="openDayDrill(i)" ftTip="See this day's transactions" [attr.aria-label]="'See transactions for ' + bar.day">
                 <!-- bars -->
                 <div class="flex items-end gap-0.5 w-full justify-center" style="height: 96px;">
                   <div class="w-[45%] rounded-t-md transition-all duration-500"
@@ -234,7 +235,7 @@ const CATEGORY_ICONS: Record<string, string> = {
             <h3 class="text-sm font-semibold mb-4" style="color: var(--color-text-primary);">Budget Status</h3>
             <div class="space-y-3 stagger">
               @for (b of budgetStatuses(); track b._id) {
-                <div style="cursor: pointer;" (click)="openCategoryDrill(b.categoryId)" ftTip="See this category's spending this month">
+                <div ftClickable (click)="openCategoryDrill(b.categoryId)" ftTip="See this category's spending this month" [attr.aria-label]="'See spending for ' + b.categoryId.replace('_', ' ')">
                   <div class="flex items-center justify-between mb-1">
                     <span class="text-sm font-medium capitalize" style="color: var(--color-text-secondary);">
                       {{ b.categoryId.replace('_', ' ') }}

@@ -11,6 +11,8 @@ import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { NetworthService, NetworthSummary } from '../networth/networth.service';
 import { DashboardAnalytics } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { RingProgressComponent } from '../../shared/components/ring-progress/ring-progress.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -44,7 +46,7 @@ function signalLevel(score: number): { label: string; color: string } {
 @Component({
   selector: 'app-anxiety',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, ProgressBarComponent],
+  imports: [DecimalPipe, FormsModule, ProgressBarComponent, RingProgressComponent, ClickableDirective],
   styles: [`
     .ft-signal-card { cursor: pointer; transition: border-color 150ms, transform 150ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 150ms; }
     .ft-signal-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0,0,0,0.08); }
@@ -92,36 +94,14 @@ function signalLevel(score: number): { label: string; color: string } {
 
             <!-- SVG Ring -->
             <div class="flex-shrink-0 flex justify-center">
-              <div style="position: relative; width: 160px; height: 160px;">
-                <svg width="160" height="160" style="transform: rotate(-90deg);">
-                  <!-- Background track -->
-                  <circle
-                    cx="80" cy="80" r="66"
-                    fill="none"
-                    stroke="var(--color-border)"
-                    stroke-width="12"
-                  />
-                  <!-- Anxiety arc -->
-                  <circle
-                    cx="80" cy="80" r="66"
-                    fill="none"
-                    [attr.stroke]="anxietyColor()"
-                    stroke-width="12"
-                    stroke-linecap="round"
-                    [attr.stroke-dasharray]="ringCircumference"
-                    [attr.stroke-dashoffset]="ringDashoffset()"
-                    style="transition: stroke-dashoffset 1s ease-in-out;"
-                  />
-                </svg>
-                <!-- Center label -->
-                <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 2rem; font-weight: 700; line-height: 1;"
-                    [style]="'color: ' + anxietyColor()">
-                    {{ anxietyScore() }}
-                  </span>
-                  <span class="text-xs font-semibold mt-0.5" style="color: var(--color-text-muted);">/ 100</span>
-                </div>
-              </div>
+              <app-ring-progress [value]="anxietyScore()" [size]="160" [stroke]="12"
+                [color]="anxietyColor()" trackColor="var(--color-border)" label="Financial anxiety level out of 100">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 2rem; font-weight: 700; line-height: 1;"
+                  [style.color]="anxietyColor()">
+                  {{ anxietyScore() }}
+                </span>
+                <span class="text-xs font-semibold mt-0.5" style="color: var(--color-text-muted);">/ 100</span>
+              </app-ring-progress>
             </div>
 
             <!-- Hero text -->
@@ -163,8 +143,8 @@ function signalLevel(score: number): { label: string; color: string } {
           </h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             @for (sig of signals(); track sig.id) {
-              <div class="ft-card ft-signal-card" style="position:relative;" role="button" tabindex="0"
-                (click)="openSignal(sig)" (keydown.enter)="openSignal(sig)">
+              <div class="ft-card ft-signal-card" style="position:relative;" ftClickable
+                (click)="openSignal(sig)" [attr.aria-label]="'View details: ' + sig.label">
               <div [style]="'position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:' + sig.levelColor + ';box-shadow:0 0 0 3px ' + sig.levelColor + '2e,0 0 10px ' + sig.levelColor + '99;pointer-events:none;'"></div>
                 <div class="flex items-start justify-between gap-3 mb-3">
                   <div class="flex items-center gap-2">
@@ -234,8 +214,6 @@ export class AnxietyComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
-  // ── Constants ─────────────────────────────────────────────────────────────
-  readonly ringCircumference = 2 * Math.PI * 66; // r=66
 
   readonly scoreBands = [
     { label: 'Calm',          range: '0–25',   emoji: '🟢', color: '#10B981' },
@@ -421,11 +399,6 @@ export class AnxietyComponent implements OnInit {
     return sigs.find(s => s.score === max) ?? null;
   });
 
-  readonly ringDashoffset = computed(() => {
-    const score = this.anxietyScore();
-    const pct = score / 100;
-    return this.ringCircumference * (1 - pct);
-  });
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
   ngOnInit(): void {

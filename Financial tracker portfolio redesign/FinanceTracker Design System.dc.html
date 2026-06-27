@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;background:#EFEAE3;}
+.ds{font-family:'Switzer',sans-serif;color:#26201C;}
+.mono{font-family:'Switzer';font-variant-numeric:tabular-nums;}
+h2.sec{font-family:'Clash Display',sans-serif;font-weight:600;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#A99C8F;margin:0 0 18px;}
+@media print{.sheet{box-shadow:none !important;margin:0 !important;}}
+</style>
+</helmet>
+
+<div class="ds" style="background:#EFEAE3;padding:40px 20px;min-height:100vh;">
+<div class="sheet" style="max-width:920px;margin:0 auto;background:#FBF8F4;border:1px solid #E6DDD2;border-radius:18px;box-shadow:0 20px 60px rgba(80,55,40,.1);overflow:hidden;">
+
+  <!-- COVER -->
+  <div style="position:relative;overflow:hidden;padding:54px 56px 46px;color:#fff;background:radial-gradient(130% 130% at 6% 0%,#FF7B5C 0%,#F4495A 44%,#E5396E 100%);">
+    <div style="position:absolute;right:-90px;top:-40px;width:360px;height:360px;border-radius:50%;border:1.5px solid rgba(255,255,255,.14);"></div>
+    <div style="position:absolute;right:-10px;top:40px;width:220px;height:220px;border-radius:50%;border:1.5px solid rgba(255,255,255,.12);"></div>
+    <div style="position:relative;">
+      <div style="display:flex;align-items:center;gap:11px;margin-bottom:30px;">
+        <span style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-family:'Clash Display';font-weight:700;font-size:14px;">FT</span>
+        <span style="font-weight:600;font-size:15px;">FinanceTracker</span>
+      </div>
+      <div style="font-size:12px;letter-spacing:.2em;font-weight:700;opacity:.85;">DESIGN SYSTEM &amp; SCREEN PLAYBOOK · v1</div>
+      <h1 style="font-family:'Clash Display',sans-serif;font-weight:700;font-size:46px;line-height:1.02;letter-spacing:-.025em;margin:12px 0 14px;max-width:560px;">Elevate the product, screen by screen.</h1>
+      <p style="font-size:15.5px;line-height:1.55;opacity:.92;max-width:560px;margin:0;">A warm, confident finance OS. Keep what works — the coral health hero, the card rhythm — and give every screen its <em>own</em> signature layout so the app never feels like one repeated template. Hand this to anyone building the remaining screens.</p>
+    </div>
+  </div>
+
+  <!-- PRINCIPLES -->
+  <div style="padding:42px 56px 10px;">
+    <h2 class="sec">The three rules</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;">
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:22px;">
+        <div style="font-family:'Clash Display';font-weight:700;font-size:30px;color:#E5396E;">01</div>
+        <div style="font-weight:600;font-size:15px;margin:8px 0 6px;">One signature per screen</div>
+        <div style="font-size:13px;line-height:1.5;color:#6E6258;">Each screen leads with a single distinctive module — a flow map, an envelope grid, a balance beam. Never the same banner + filter + list three times in a row.</div>
+      </div>
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:22px;">
+        <div style="font-family:'Clash Display';font-weight:700;font-size:30px;color:#7C5CFC;">02</div>
+        <div style="font-weight:600;font-size:15px;margin:8px 0 6px;">Filters stay quiet</div>
+        <div style="font-size:13px;line-height:1.5;color:#6E6258;">Tuck find &amp; filter into a slim inline toolbar or a side rail — a row of soft pills, not a full billboard stacked above every list.</div>
+      </div>
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:22px;">
+        <div style="font-family:'Clash Display';font-weight:700;font-size:30px;color:#13A86B;">03</div>
+        <div style="font-weight:600;font-size:15px;margin:8px 0 6px;">Numbers are the typography</div>
+        <div style="font-size:13px;line-height:1.5;color:#6E6258;">Big Clash Display numerals carry each page. One accent per screen, one warm family throughout. No filler stats, no decorative charts that answer nothing.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLOR -->
+  <div style="padding:36px 56px 10px;">
+    <h2 class="sec">Color</h2>
+    <div style="font-size:13px;color:#6E6258;margin:-6px 0 16px;">Warm paper &amp; ink neutrals stay constant. Each screen gets <b>one</b> accent from the family.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <sc-for list="{{ neutrals }}" as="c" hint-placeholder-count="6">
+        <div style="flex:1;min-width:120px;">
+          <div style="height:54px;border-radius:11px;background:{{ c.hex }};border:1px solid rgba(0,0,0,.06);"></div>
+          <div style="font-size:12px;font-weight:600;margin-top:7px;">{{ c.n }}</div>
+          <div class="mono" style="font-size:11px;color:#A99C8F;">{{ c.hex }}</div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <sc-for list="{{ accents }}" as="c" hint-placeholder-count="6">
+        <div style="flex:1;min-width:120px;">
+          <div style="height:54px;border-radius:11px;background:{{ c.hex }};"></div>
+          <div style="font-size:12px;font-weight:600;margin-top:7px;">{{ c.n }}</div>
+          <div class="mono" style="font-size:11px;color:#A99C8F;">{{ c.hex }} · {{ c.use }}</div>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <!-- TYPE -->
+  <div style="padding:36px 56px 10px;">
+    <h2 class="sec">Typography</h2>
+    <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:18px;">
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:24px;">
+        <div class="mono" style="font-size:11px;letter-spacing:.14em;color:#A99C8F;font-weight:700;">DISPLAY · NUMBERS</div>
+        <div style="font-family:'Clash Display';font-weight:700;font-size:54px;letter-spacing:-.03em;line-height:1;margin:6px 0 4px;">Clash Display</div>
+        <div style="font-family:'Clash Display';font-weight:700;font-size:34px;color:#E5396E;">₹21,863 · 40/100</div>
+        <div style="font-size:12.5px;color:#6E6258;margin-top:10px;">Headlines, screen titles, every big monetary figure. Weights 600–700.</div>
+      </div>
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:24px;">
+        <div class="mono" style="font-size:11px;letter-spacing:.14em;color:#A99C8F;font-weight:700;">UI TEXT · LABELS</div>
+        <div style="font-weight:600;font-size:30px;margin:6px 0 4px;">Switzer</div>
+        <div style="font-size:13px;color:#6E6258;line-height:1.5;">Body, table rows, buttons, captions. Weights 400–700. Tiny uppercase labels use <b>.16em</b> letter-spacing in muted ink.</div>
+        <div style="display:flex;gap:8px;margin-top:12px;"><span style="font-size:11px;font-weight:700;letter-spacing:.16em;color:#A99C8F;">SAVINGS RATE</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPONENTS -->
+  <div style="padding:36px 56px 10px;">
+    <h2 class="sec">Core components</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+      <!-- card -->
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Surface card</div>
+        <div class="mono" style="font-size:11px;color:#A99C8F;margin-bottom:14px;">#FFF · 1px #EBE3DA · radius 20 · shadow 0 1px 2px</div>
+        <div style="border:1px solid #EBE3DA;border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(60,40,30,.04);">
+          <div style="font-family:'Clash Display';font-weight:600;font-size:15px;">Card title</div>
+          <div style="font-size:12px;color:#A99C8F;">supporting line</div>
+        </div>
+      </div>
+      <!-- stat tile -->
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Stat tile</div>
+        <div class="mono" style="font-size:11px;color:#A99C8F;margin-bottom:14px;">label .12em · Clash number · accent</div>
+        <div style="display:flex;gap:10px;">
+          <div style="flex:1;border-radius:13px;padding:14px;background:linear-gradient(135deg,#15412E,#1C5238);color:#fff;"><div style="font-size:9.5px;letter-spacing:.12em;font-weight:700;color:#8FD9B6;">SAVINGS</div><div style="font-family:'Clash Display';font-weight:700;font-size:26px;">0%</div></div>
+          <div style="flex:1;border-radius:13px;padding:14px;background:#FBF6F0;border:1px solid #EFE7DC;"><div style="font-size:9.5px;letter-spacing:.12em;font-weight:700;color:#A99C8F;">AVG/DAY</div><div style="font-family:'Clash Display';font-weight:700;font-size:26px;">₹841</div></div>
+        </div>
+      </div>
+      <!-- list row -->
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Ledger row</div>
+        <div class="mono" style="font-size:11px;color:#A99C8F;margin-bottom:14px;">color spine · icon · name+tag · Clash amount</div>
+        <div style="display:flex;align-items:center;gap:11px;">
+          <span style="width:4px;height:34px;border-radius:3px;background:#6E6A74;"></span>
+          <span style="width:34px;height:34px;border-radius:10px;background:#F3ECE4;display:flex;align-items:center;justify-content:center;font-size:15px;">📦</span>
+          <div style="flex:1;"><div style="font-size:13.5px;font-weight:600;">Home - Gas Cylinder</div><div style="font-size:11px;color:#A99C8F;">22 Jun · UPI</div></div>
+          <span style="font-family:'Clash Display';font-weight:600;font-size:15px;color:#E5396E;">-₹1,000</span>
+        </div>
+      </div>
+      <!-- controls -->
+      <div style="background:#fff;border:1px solid #EBE3DA;border-radius:16px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;margin-bottom:14px;">Buttons · chips · pills</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <span style="font-weight:700;font-size:12.5px;color:#fff;background:linear-gradient(135deg,#FF6B4A,#E5396E);border-radius:11px;padding:9px 15px;">+ Add Expense</span>
+          <span style="font-weight:600;font-size:12.5px;color:#4A423C;background:#fff;border:1px solid #EBE3DA;border-radius:10px;padding:8px 13px;">All categories ▾</span>
+          <span style="font-size:12px;font-weight:600;color:#8A7E72;background:#F6F1EB;border:1px solid #EBE3DA;border-radius:18px;padding:5px 11px;">This month</span>
+          <span style="font-size:11px;font-weight:600;color:#7C5CFC;background:#EFE9FB;border-radius:16px;padding:4px 10px;">Subscriptions</span>
+        </div>
+        <div style="font-size:11.5px;color:#A99C8F;margin-top:14px;">Radius: pills 10–11, tags 16–20, cards 16–20, hero 22–24.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHETYPES -->
+  <div style="padding:36px 56px 10px;">
+    <h2 class="sec">The screen playbook — one archetype each</h2>
+    <div style="border:1px solid #EBE3DA;border-radius:16px;overflow:hidden;background:#fff;">
+      <div style="display:grid;grid-template-columns:148px 96px 1fr;gap:0;background:#F6F1EB;border-bottom:1px solid #EBE3DA;padding:11px 18px;font-size:10.5px;letter-spacing:.1em;font-weight:700;color:#A99C8F;">
+        <span>SCREEN</span><span>ACCENT</span><span>SIGNATURE LAYOUT (NOT banner+filter+list)</span>
+      </div>
+      <sc-for list="{{ screens }}" as="s" hint-placeholder-count="11">
+        <div style="display:grid;grid-template-columns:148px 96px 1fr;gap:0;align-items:center;padding:13px 18px;border-bottom:1px solid #F4EEE7;">
+          <span style="font-weight:600;font-size:13.5px;">{{ s.n }}</span>
+          <span style="display:flex;align-items:center;gap:7px;"><span style="width:13px;height:13px;border-radius:5px;background:{{ s.c }};"></span><span class="mono" style="font-size:10px;color:#A99C8F;">{{ s.tag }}</span></span>
+          <span style="font-size:12.5px;color:#5C5249;line-height:1.45;">{{ s.d }}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size:12px;color:#A99C8F;margin-top:10px;">✓ = shipped in the prototype (Dashboard, Expenses, Income, Transfers). The rest follow the same recipe.</div>
+  </div>
+
+  <!-- MOTION -->
+  <div style="padding:36px 56px 10px;">
+    <h2 class="sec">Motion &amp; interaction</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <sc-for list="{{ motion }}" as="m" hint-placeholder-count="6">
+        <div style="display:flex;gap:13px;align-items:flex-start;background:#fff;border:1px solid #EBE3DA;border-radius:14px;padding:16px 18px;">
+          <span style="width:30px;height:30px;border-radius:9px;background:{{ m.bg }};display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;">{{ m.i }}</span>
+          <div><div style="font-weight:600;font-size:13.5px;">{{ m.n }}</div><div style="font-size:12px;color:#6E6258;line-height:1.45;margin-top:2px;">{{ m.d }}</div></div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="background:#2A211C;color:#F3EADF;border-radius:14px;padding:16px 20px;margin-top:14px;font-size:12.5px;line-height:1.55;">
+      <b style="color:#FF8A6B;">Build note —</b> entrances must never leave content invisible if they don't run. Animate from a visible base (or gate on page visibility); a frozen tab should still show the full UI. Keep durations 200–600ms, ease <span class="mono">cubic-bezier(.2,.7,.2,1)</span>.
+    </div>
+  </div>
+
+  <!-- DO / DONT -->
+  <div style="padding:36px 56px 48px;">
+    <h2 class="sec">Do / Don't</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+      <div style="background:#EAF6F0;border:1px solid #CFE8DD;border-radius:16px;padding:22px;">
+        <div style="font-weight:700;font-size:14px;color:#0E7A4F;margin-bottom:12px;">✓ DO</div>
+        <sc-for list="{{ dos }}" as="t" hint-placeholder-count="5">
+          <div style="display:flex;gap:9px;font-size:13px;line-height:1.5;color:#2E4A3E;padding:5px 0;"><span style="color:#16B36A;">●</span>{{ t }}</div>
+        </sc-for>
+      </div>
+      <div style="background:#FCEEEC;border:1px solid #F3D6D1;border-radius:16px;padding:22px;">
+        <div style="font-weight:700;font-size:14px;color:#C0392B;margin-bottom:12px;">✗ DON'T</div>
+        <sc-for list="{{ donts }}" as="t" hint-placeholder-count="5">
+          <div style="display:flex;gap:9px;font-size:13px;line-height:1.5;color:#5C322C;padding:5px 0;"><span style="color:#E5396E;">●</span>{{ t }}</div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div style="background:#26201C;color:#C9BCB0;padding:22px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <span class="mono" style="font-size:11.5px;letter-spacing:.06em;">FINANCETRACKER · DESIGN SYSTEM v1</span>
+    <span class="mono" style="font-size:11.5px;">Clash Display + Switzer · warm paper · per-screen accents</span>
+  </div>
+
+</div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const neutrals = [
+      { n: 'Paper', hex: '#F4F1ED' }, { n: 'Surface', hex: '#FFFFFF' }, { n: 'Sidebar', hex: '#FBF8F5' },
+      { n: 'Border', hex: '#EBE3DA' }, { n: 'Ink', hex: '#26201C' }, { n: 'Muted', hex: '#A99C8F' },
+    ];
+    const accents = [
+      { n: 'Coral', hex: '#E5396E', use: 'Dashboard · Expenses' },
+      { n: 'Emerald', hex: '#16B36A', use: 'Income · Net Worth' },
+      { n: 'Violet', hex: '#7C5CFC', use: 'Transfers' },
+      { n: 'Amber', hex: '#F59327', use: 'Subscriptions' },
+      { n: 'Teal', hex: '#13A88E', use: 'links · positive' },
+      { n: 'Ink-Indigo', hex: '#6366F1', use: 'Split & Settle' },
+    ];
+    const screens = [
+      { n: 'Dashboard ✓', c: '#E5396E', tag: 'coral', d: 'Health-score hero + insight cards: category donut, trend, transactions, AI copilot, pulse, net worth. Keep as the north star.' },
+      { n: 'Expenses ✓', c: '#E5396E', tag: 'coral', d: 'Ledger — summary rail (total, where-it-went bars, biggest hits) beside a grouped, date-sectioned transaction list. Filters as a slim toolbar.' },
+      { n: 'Income ✓', c: '#16B36A', tag: 'emerald', d: 'Sources — calm inflow hero at ₹0, a 6-card source grid (Salary, Freelance…), and a confident empty state. No filter wall.' },
+      { n: 'Transfers ✓', c: '#7C5CFC', tag: 'violet', d: 'Flow map — account-to-account nodes joined by animated arcs, volume as hero, a vertical transfer timeline + by-type split.' },
+      { n: 'Subscriptions', c: '#F59327', tag: 'amber', d: 'Renewal calendar — a month grid of service tiles with an "upcoming due" rail beside it. Spend-per-month total up top.' },
+      { n: 'Budgets', c: '#E0457B', tag: 'pink', d: 'Envelopes — vessels that fill as you spend; over/under read at a glance. No table; the fills are the data.' },
+      { n: 'Net Worth', c: '#13A88E', tag: 'teal', d: 'Balance beam — assets vs liabilities on a seesaw + a trend area chart, one giant net number.' },
+      { n: 'Split & Settle', c: '#6366F1', tag: 'indigo', d: 'People graph — who-owes-who chips connected by balances, with settle-up cards underneath.' },
+      { n: 'Cost Per Use', c: '#84CC16', tag: 'lime', d: 'Value dials — ₹-per-use ranked best→worst as a row of meters; the worst offenders surface first.' },
+      { n: 'Today', c: '#F2922E', tag: 'amber', d: 'Day spine — an hour timeline with the day\u2019s events and one calm focus card. Distinct from the monthly views.' },
+      { n: 'Cash Flow', c: '#0EA5E9', tag: 'sky', d: 'In/out river — a left-to-right waterfall of the month; money flowing in and draining out, ending at net.' },
+    ];
+    const motion = [
+      { i: '↑', n: 'Count-up', d: 'Big figures roll from 0 on enter (~1.2s, ease-out cubic).', bg: '#FDECE8' },
+      { i: '✎', n: 'Draw-in', d: 'Lines, arcs & donuts trace themselves once visible.', bg: '#EFE9FB' },
+      { i: '▣', n: 'Reveal', d: 'Cards fade + rise 16px in sequence, 60ms stagger.', bg: '#E8F5EF' },
+      { i: '⬆', n: 'Hover lift', d: 'Interactive cards rise 2–4px; border picks up the accent.', bg: '#FBF0E0' },
+      { i: '↔', n: 'Bars grow', d: 'Bars scale up from baseline, left/bottom origin.', bg: '#E7F0FA' },
+      { i: '✦', n: 'Ambient', d: 'Soft accent glints & flow dashes loop slowly, never distract.', bg: '#F3ECE4' },
+    ];
+    const dos = [
+      'Give each screen one hero module nobody else has.',
+      'Reuse the card, tile, row & chip specs exactly — consistency lives here.',
+      'Let big Clash numerals do the talking; mute everything around them.',
+      'Design every empty state on purpose (Income, Budgets, Renewals).',
+      'One accent per screen, drawn from the family.',
+    ];
+    const donts = [
+      'Don\u2019t repeat banner → filter bar → list on every screen.',
+      'Don\u2019t stack a full-width filter billboard above a list.',
+      'Don\u2019t invent new fonts or colors outside this sheet.',
+      'Don\u2019t add charts or stats that answer no real question.',
+      'Don\u2019t let an entrance animation hide content if it doesn\u2019t run.',
+    ];
+    return { neutrals, accents, screens, motion, dos, donts };
+  }
+}
+</script>
+</body>
+</html>

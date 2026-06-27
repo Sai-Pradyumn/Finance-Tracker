@@ -10,6 +10,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { DashboardAnalytics, Expense, ListResult, EXPENSE_CATEGORIES, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent } from '../../shared/components/banner-hero/banner-hero.component';
+import { RingProgressComponent } from '../../shared/components/ring-progress/ring-progress.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -81,7 +83,7 @@ const DOPAMINE_MAP: Record<string, 'growth' | 'long_value' | 'dopamine' | 'waste
 @Component({
   selector: 'app-behavioral',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent],
+  imports: [DecimalPipe, RouterLink, SkeletonComponent, CurrencyFormatPipe, BannerHeroComponent, RingProgressComponent, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -142,23 +144,12 @@ const DOPAMINE_MAP: Record<string, 'growth' | 'long_value' | 'dopamine' | 'waste
 
             <div class="flex flex-col items-center justify-center gap-4 py-2">
               <!-- Gauge ring -->
-              <div class="relative w-28 h-28">
-                <svg viewBox="0 0 120 120" class="w-full h-full" style="transform: rotate(-90deg);">
-                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--color-border)" stroke-width="10"/>
-                  <circle cx="60" cy="60" r="50" fill="none"
-                    [attr.stroke]="energyColor()"
-                    stroke-width="10"
-                    stroke-linecap="round"
-                    [attr.stroke-dasharray]="314"
-                    [attr.stroke-dashoffset]="314 - (314 * energyScore() / 100)"
-                    style="transition: stroke-dashoffset 1s ease;"/>
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 1.75rem; font-weight: 800; line-height: 1;"
-                    [style.color]="energyColor()">{{ energyScore() }}</span>
-                  <span style="font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-muted);">/ 100</span>
-                </div>
-              </div>
+              <app-ring-progress [value]="energyScore()" [size]="112" [stroke]="10"
+                [color]="energyColor()" label="Financial energy score out of 100">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 1.75rem; font-weight: 800; line-height: 1;"
+                  [style.color]="energyColor()">{{ energyScore() }}</span>
+                <span style="font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-muted);">/ 100</span>
+              </app-ring-progress>
 
               <div class="text-center">
                 <div class="text-base font-bold" [style.color]="energyColor()">{{ energyLabel() }}</div>
@@ -197,10 +188,9 @@ const DOPAMINE_MAP: Record<string, 'growth' | 'long_value' | 'dopamine' | 'waste
             @for (mood of moodPatterns(); track mood.label) {
               <div class="rounded-xl p-4 text-center transition-all duration-200 hover:scale-105"
                 [class.cursor-pointer]="mood.amount > 0"
-                [attr.role]="mood.amount > 0 ? 'button' : null"
-                [attr.tabindex]="mood.amount > 0 ? 0 : null"
+                [ftClickable]="mood.amount > 0"
+                [attr.aria-label]="mood.amount > 0 ? ('View ' + mood.label + ' spending') : null"
                 (click)="openMoodDrill(mood)"
-                (keydown.enter)="openMoodDrill(mood)"
                 [style.background]="mood.intensity > 60 ? mood.color + '22' : 'var(--color-bg-secondary)'">
                 <div class="text-2xl mb-2">{{ mood.emoji }}</div>
                 <div class="text-xs font-semibold mb-1" style="color: var(--color-text-secondary);">{{ mood.label }}</div>

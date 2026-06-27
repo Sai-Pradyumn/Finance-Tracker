@@ -6,6 +6,7 @@ import { IncomeService } from '../income/services/income.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { getCategoryById, getIncomeSourceByValue, PAYMENT_METHODS } from '../../shared/types/index';
 import { forkJoin } from 'rxjs';
 
@@ -66,7 +67,7 @@ function paymentMethodLabel(value: string): string {
 @Component({
   selector: 'app-timeline',
   standalone: true,
-  imports: [DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective],
+  imports: [DatePipe, SkeletonComponent, CurrencyFormatPipe, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -239,8 +240,9 @@ function paymentMethodLabel(value: string): string {
                 <div class="ml-14 space-y-2">
                   @for (tx of day.transactions; track tx.id) {
                     <div class="relative flex items-start gap-4 card !p-4 transition-all duration-150 hover:shadow-md"
-                      style="cursor: pointer;" (click)="openTransaction(tx)"
-                      [ftTip]="tx.type === 'income' ? 'Open in Income' : 'Open in Expenses'">
+                      style="cursor: pointer;" ftClickable (click)="openTransaction(tx)"
+                      [ftTip]="tx.type === 'income' ? 'Open in Income' : 'Open in Expenses'"
+                      [attr.aria-label]="(tx.type === 'income' ? 'Open in Income: ' : 'Open in Expenses: ') + tx.title">
 
                       <!-- Category / source icon circle -->
                       <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"

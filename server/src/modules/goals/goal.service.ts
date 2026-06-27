@@ -1,6 +1,7 @@
 import { GoalRepository } from './goal.repository';
 import { IGoal } from './goal.model';
 import { CreateGoalInput, UpdateGoalInput } from './goal.validator';
+import { recordActivity } from '../activity/activity.service';
 
 const goalRepository = new GoalRepository();
 
@@ -31,7 +32,9 @@ export class GoalService {
   }
 
   async createGoal(userId: string, data: CreateGoalInput): Promise<IGoal> {
-    return goalRepository.create({ ...data, userId });
+    const goal = await goalRepository.create({ ...data, userId });
+    await recordActivity(userId, 'created', 'goal', { _id: goal._id, title: goal.title, amount: goal.targetAmount });
+    return goal;
   }
 
   async updateGoal(userId: string, goalId: string, data: UpdateGoalInput): Promise<IGoal> {
@@ -41,6 +44,7 @@ export class GoalService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'updated', 'goal', { _id: goal._id, title: goal.title, amount: goal.targetAmount });
     return goal;
   }
 
@@ -51,6 +55,7 @@ export class GoalService {
       error.name = 'NotFoundError';
       throw error;
     }
+    await recordActivity(userId, 'deleted', 'goal', { _id: goal._id, title: goal.title, amount: goal.targetAmount });
   }
 
   async contributeToGoal(userId: string, goalId: string, amount: number, note?: string): Promise<IGoal & { progress: GoalProgress }> {

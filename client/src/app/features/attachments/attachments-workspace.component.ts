@@ -11,6 +11,7 @@ import { MediaPreviewComponent, MediaFile } from '../../shared/components/media-
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { SelectDropdownComponent, SelectOption } from '../../shared/components/select-dropdown/select-dropdown.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 type ViewMode = 'grid' | 'list';
 type FilterType = 'all' | AttachmentEntityType;
@@ -28,7 +29,7 @@ const TYPE_COLORS: Record<string, string> = {
 @Component({
   selector: 'app-attachments-workspace',
   standalone: true,
-  imports: [TitleCasePipe, MediaPreviewComponent, FormsModule, ReactiveFormsModule, DatePickerComponent, SelectDropdownComponent, TooltipDirective],
+  imports: [TitleCasePipe, MediaPreviewComponent, FormsModule, ReactiveFormsModule, DatePickerComponent, SelectDropdownComponent, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -150,7 +151,7 @@ const TYPE_COLORS: Record<string, string> = {
       @if (!isLoading() && filteredAttachments().length > 0 && viewMode() === 'grid') {
         <div class="aw-grid">
           @for (att of filteredAttachments(); track att._id) {
-            <div class="aw-card" (click)="preview(att)">
+            <div class="aw-card" ftClickable [attr.aria-label]="'Preview ' + att.originalName" (click)="preview(att)">
               <!-- Thumbnail -->
               <div class="aw-card__thumb">
                 @if (svc.isImage(att.mimeType)) {
@@ -205,7 +206,7 @@ const TYPE_COLORS: Record<string, string> = {
             <span style="width:36px;"></span>
           </div>
           @for (att of filteredAttachments(); track att._id) {
-            <div class="aw-list__row" (click)="preview(att)">
+            <div class="aw-list__row" ftClickable [attr.aria-label]="'Preview ' + att.originalName" (click)="preview(att)">
               <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
                 <span class="aw-list__icon">{{ fileIcon(att.mimeType) }}</span>
                 <span class="aw-list__name">{{ att.originalName }}</span>
@@ -256,6 +257,7 @@ const TYPE_COLORS: Record<string, string> = {
           <!-- File drop zone -->
           <div class="aw-upload-zone"
             [class.aw-upload-zone--active]="uploadDragging()"
+            ftClickable aria-label="Choose a file to upload"
             (click)="uploadFileInput.click()"
             (dragover)="$event.preventDefault(); uploadDragging.set(true)"
             (dragleave)="uploadDragging.set(false)"

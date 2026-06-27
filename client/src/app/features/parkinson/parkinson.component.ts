@@ -12,6 +12,7 @@ import { DrillDownService, DrillRow } from '../../core/services/drill-down.servi
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { Income, Expense, MonthlyTrend, getCategoryById } from '../../shared/types/index';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const TXN_SORTS = [{ value: 'transactionDate', label: 'Date' }, { value: 'amount', label: 'Amount' }];
 
@@ -32,7 +33,7 @@ interface MonthData {
 @Component({
   selector: 'app-parkinson',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, ProgressBarComponent],
+  imports: [DecimalPipe, FormsModule, ProgressBarComponent, ClickableDirective],
   styles: [`
     .ft-savings-row { border-radius: 0.5rem; padding: 0.25rem 0.4rem; margin: 0 -0.4rem; cursor: pointer; transition: background 150ms; }
     .ft-savings-row:hover { background: var(--color-bg-secondary); }
@@ -156,13 +157,15 @@ interface MonthData {
                   <div class="rounded-t transition-all duration-700 hover:brightness-110"
                     style="width: 14px; background: #10B981; cursor: pointer;"
                     [style.height.%]="barHeightPct(m.income)"
-                    (click)="openMonthIncome(m)"
+                    ftClickable (click)="openMonthIncome(m)"
+                    [attr.aria-label]="m.label + ' income — view'"
                     [title]="m.label + ' income — click to view'">
                   </div>
                   <!-- Expense bar -->
                   <div class="rounded-t transition-all duration-700 hover:brightness-110"
                     [style]="'width: 14px; cursor: pointer; background: ' + (m.expense > m.income ? '#FF5C5C' : '#F59E0B') + '; height: ' + barHeightPct(m.expense) + '%;'"
-                    (click)="openMonthExpenses(m)"
+                    ftClickable (click)="openMonthExpenses(m)"
+                    [attr.aria-label]="m.label + ' spending — view'"
                     [title]="m.label + ' spending — click to view'">
                   </div>
                 </div>
@@ -196,8 +199,9 @@ interface MonthData {
           </h3>
           <div class="space-y-2.5">
             @for (m of monthData(); track m.key) {
-              <div class="flex items-center gap-3 ft-savings-row" role="button" tabindex="0"
-                (click)="openMonthExpenses(m)" (keydown.enter)="openMonthExpenses(m)"
+              <div class="flex items-center gap-3 ft-savings-row" ftClickable
+                (click)="openMonthExpenses(m)"
+                [attr.aria-label]="m.label + ' — view spending'"
                 [title]="m.label + ' — view spending'">
                 <span class="text-xs w-12 flex-shrink-0" style="color: var(--color-text-muted);">{{ m.label }}</span>
                 <app-progress-bar class="flex-1" [percentage]="clamp(m.savingsRatio, 0, 100)" [color]="m.savingsRatio < 0 ? '#FF5C5C' : m.savingsRatio < 10 ? '#F59E0B' : '#10B981'" [showLabel]="false"></app-progress-bar>

@@ -1,15 +1,14 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { NgStyle } from '@angular/common';
-import { forkJoin } from 'rxjs';
-import { AnalyticsService } from '../analytics/services/analytics.service';
-import { ExpenseService } from '../expenses/services/expense.service';
-import { IncomeService } from '../income/services/income.service';
+import { Router } from '@angular/router';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
+import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { ToastService } from '../../core/services/toast.service';
-import { getCategoryById } from '../../shared/types/index';
+import { ActivityService, ActivityLog } from './activity.service';
 
-type ActivityFilter = 'all' | 'expense' | 'income' | 'transfer' | 'event';
+type ActivityFilter = 'all' | 'expense' | 'income' | 'transfer' | 'goal' | 'budget';
 type ActivityEventType =
   | 'expense'
   | 'income'
@@ -21,15 +20,15 @@ type ActivityEventType =
 interface ActivityEvent {
   id: string;
   type: ActivityEventType;
+  entityType: string;
+  entityId: string;
+  rawTitle: string;
   title: string;
   subtitle: string;
   amount: number;
   amountSign: '+' | '-' | '';
   date: Date;
   icon: string;
-  dotColor: string;
-  badgeClass: string;
-  categoryId?: string;
 }
 
 interface DateGroup {
@@ -53,7 +52,7 @@ const EVENT_CONFIG: Record<
 @Component({
   selector: 'app-activity',
   standalone: true,
-  imports: [NgStyle, SkeletonComponent, CurrencyFormatPipe],
+  imports: [NgStyle, SkeletonComponent, CurrencyFormatPipe, TooltipDirective, ClickableDirective],
   template: `
     <div class="ft-page stagger">
 
@@ -68,7 +67,7 @@ const EVENT_CONFIG: Record<
         @if (!isLoading()) {
           <div class="flex-shrink-0 flex flex-col items-end gap-1 mt-1">
             <span style="font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; color: var(--color-text-primary); letter-spacing: -0.04em; line-height: 1;">
-              {{ filteredEvents().length }}
+              {{ total() }}
             </span>
             <span style="font-size: 0.6875rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.07em;">
               events
@@ -159,8 +158,11 @@ const EVENT_CONFIG: Record<
                       </div>
 
                       <!-- Event Card -->
-                      <div class="flex-1 ft-card transition-all duration-200 cursor-default"
+                      <div class="flex-1 ft-card transition-all duration-200 cursor-pointer"
                         style="padding: 0.875rem 1rem;"
+                        ftClickable (click)="openEntity(event)"
+                        [ftTip]="'Open in ' + cap(event.entityType)"
+                        [attr.aria-label]="'Open in ' + cap(event.entityType) + ': ' + event.title"
                         onmouseenter="this.style.transform='translateX(4px)'; this.style.borderColor='rgba(255,92,92,0.25)'"
                         onmouseleave="this.style.transform='translateX(0)'; this.style.borderColor='var(--color-border)'">
 
@@ -169,7 +171,7 @@ const EVENT_CONFIG: Record<
                           <!-- Icon -->
                           <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 transition-transform duration-200 group-hover:scale-105"
                             [ngStyle]="{ background: eventConfig(event.type).dotColor + '15' }">
-                            {{ event.categoryId ? (getCategoryIcon(event.categoryId) || event.icon) : event.icon }}
+                            {{ event.icon }}
                           </div>
 
                           <!-- Content -->
@@ -239,48 +241,32 @@ const EVENT_CONFIG: Record<
   `,
 })
 export class ActivityComponent implements OnInit {
-  private readonly analyticsService = inject(AnalyticsService);
-  private readonly expenseService = inject(ExpenseService);
-  private readonly incomeService = inject(IncomeService);
+  private readonly activityService = inject(ActivityService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
 
   readonly isLoading = signal(true);
   readonly isLoadingMore = signal(false);
   readonly activeFilter = signal<ActivityFilter>('all');
   readonly allEvents = signal<ActivityEvent[]>([]);
-  readonly visibleCount = signal(20);
+  readonly total = signal(0);
+  private page = 1;
+  private readonly pageSize = 20;
 
   readonly filters: { value: ActivityFilter; label: string; icon: string }[] = [
-    { value: 'all',      label: 'All',         icon: '🌐' },
-    { value: 'expense',  label: 'Expenses',     icon: '💸' },
-    { value: 'income',   label: 'Income',       icon: '💰' },
-    { value: 'transfer', label: 'Transfers',    icon: '🔄' },
-    { value: 'event',    label: 'Events',       icon: '🔔' },
+    { value: 'all',      label: 'All',       icon: '🌐' },
+    { value: 'expense',  label: 'Expenses',  icon: '💸' },
+    { value: 'income',   label: 'Income',    icon: '💰' },
+    { value: 'transfer', label: 'Transfers', icon: '🔄' },
+    { value: 'goal',     label: 'Goals',     icon: '🎯' },
+    { value: 'budget',   label: 'Budgets',   icon: '⚠️' },
   ];
 
-  readonly filteredEvents = computed(() => {
-    const filter = this.activeFilter();
-    const events = this.allEvents();
-    if (filter === 'all') return events;
-    if (filter === 'event') {
-      return events.filter(e =>
-        e.type === 'goal_progress' || e.type === 'budget_alert' || e.type === 'subscription'
-      );
-    }
-    return events.filter(e => e.type === filter);
-  });
-
-  readonly visibleEvents = computed(() =>
-    this.filteredEvents().slice(0, this.visibleCount())
-  );
-
-  readonly canLoadMore = computed(
-    () => this.visibleCount() < this.filteredEvents().length
-  );
-
-  readonly remainingCount = computed(() =>
-    Math.max(0, this.filteredEvents().length - this.visibleCount())
-  );
+  // Server already filters/paginates, so the loaded set is what we render.
+  readonly filteredEvents = computed(() => this.allEvents());
+  readonly visibleEvents = computed(() => this.allEvents());
+  readonly canLoadMore = computed(() => this.allEvents().length < this.total());
+  readonly remainingCount = computed(() => Math.max(0, this.total() - this.allEvents().length));
 
   readonly visibleGroups = computed((): DateGroup[] => {
     const grouped = new Map<string, ActivityEvent[]>();
@@ -312,199 +298,81 @@ export class ActivityComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadActivity();
+    this.reload();
   }
 
   setFilter(filter: ActivityFilter): void {
+    if (filter === this.activeFilter()) return;
     this.activeFilter.set(filter);
-    this.visibleCount.set(20);
+    this.reload();
   }
 
   loadMore(): void {
+    if (this.isLoadingMore() || !this.canLoadMore()) return;
     this.isLoadingMore.set(true);
-    setTimeout(() => {
-      this.visibleCount.update(c => c + 20);
-      this.isLoadingMore.set(false);
-    }, 400);
+    this.page += 1;
+    this.fetch(false);
   }
 
   eventConfig(type: ActivityEventType): { icon: string; dotColor: string; badgeClass: string } {
     return EVENT_CONFIG[type] ?? EVENT_CONFIG.expense;
   }
 
-  getCategoryIcon(id: string): string {
-    return getCategoryById(id)?.icon ?? '';
+  /** Cross-link an audit entry to the workspace of the entity it touched. */
+  openEntity(event: ActivityEvent): void {
+    const routeMap: Record<string, string> = {
+      expense: '/expenses', income: '/income', transfer: '/transfers', goal: '/goals', budget: '/budgets',
+    };
+    const route = routeMap[event.entityType] ?? '/expenses';
+    this.router.navigate([route], { queryParams: { q: event.rawTitle } });
   }
 
-  private loadActivity(): void {
+  cap(s: string): string { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  private reload(): void {
+    this.page = 1;
     this.isLoading.set(true);
+    this.fetch(true);
+  }
 
-    forkJoin({
-      dashboard: this.analyticsService.getDashboard(),
-      expenses: this.expenseService.getExpenses({ limit: 50, page: 1 }),
-      incomes: this.incomeService.getIncomes({ limit: 30 }),
-    }).subscribe({
-      next: ({ dashboard, expenses, incomes }) => {
-        const events: ActivityEvent[] = [];
-
-        // ─── Expenses ────────────────────────────────────────────────
-        for (const exp of expenses.items) {
-          const cat = getCategoryById(exp.categoryId);
-          events.push({
-            id: `expense-${exp._id}`,
-            type: 'expense',
-            title: exp.title,
-            subtitle: `${cat?.name ?? 'Expense'} · ${this.formatPaymentMethod(exp.paymentMethod)}`,
-            amount: exp.amount,
-            amountSign: '-',
-            date: new Date(exp.transactionDate),
-            icon: EVENT_CONFIG.expense.icon,
-            dotColor: EVENT_CONFIG.expense.dotColor,
-            badgeClass: EVENT_CONFIG.expense.badgeClass,
-            categoryId: exp.categoryId,
-          });
-        }
-
-        // ─── Income ──────────────────────────────────────────────────
-        for (const inc of incomes.items) {
-          events.push({
-            id: `income-${inc._id}`,
-            type: 'income',
-            title: inc.title,
-            subtitle: `${this.formatSource(inc.source)} · Income`,
-            amount: inc.amount,
-            amountSign: '+',
-            date: new Date(inc.transactionDate),
-            icon: EVENT_CONFIG.income.icon,
-            dotColor: EVENT_CONFIG.income.dotColor,
-            badgeClass: EVENT_CONFIG.income.badgeClass,
-          });
-        }
-
-        // ─── Recent Transactions (transfers + anything missing) ──────
-        for (const txn of dashboard.recentTransactions) {
-          if (txn.type === 'transfer') {
-            events.push({
-              id: `transfer-${txn.id}`,
-              type: 'transfer',
-              title: txn.title,
-              subtitle: 'Transfer',
-              amount: txn.amount,
-              amountSign: '',
-              date: new Date(txn.transactionDate),
-              icon: EVENT_CONFIG.transfer.icon,
-              dotColor: EVENT_CONFIG.transfer.dotColor,
-              badgeClass: EVENT_CONFIG.transfer.badgeClass,
-            });
-          }
-        }
-
-        // ─── Budget Alerts ───────────────────────────────────────────
-        for (const budget of dashboard.budgetUtilization) {
-          if (budget.isOverBudget) {
-            events.push({
-              id: `budget-${budget.categoryId}`,
-              type: 'budget_alert',
-              title: `Budget Exceeded: ${budget.categoryName}`,
-              subtitle: `Spent ₹${budget.spentAmount.toLocaleString('en-IN')} of ₹${budget.budgetAmount.toLocaleString('en-IN')} (${budget.percentage.toFixed(0)}%)`,
-              amount: budget.spentAmount - budget.budgetAmount,
-              amountSign: '+',
-              date: new Date(),
-              icon: EVENT_CONFIG.budget_alert.icon,
-              dotColor: EVENT_CONFIG.budget_alert.dotColor,
-              badgeClass: EVENT_CONFIG.budget_alert.badgeClass,
-            });
-          } else if (budget.percentage >= 80) {
-            events.push({
-              id: `budget-near-${budget.categoryId}`,
-              type: 'budget_alert',
-              title: `Budget Warning: ${budget.categoryName}`,
-              subtitle: `${budget.percentage.toFixed(0)}% used — ₹${(budget.budgetAmount - budget.spentAmount).toLocaleString('en-IN')} remaining`,
-              amount: budget.spentAmount,
-              amountSign: '',
-              date: new Date(),
-              icon: EVENT_CONFIG.budget_alert.icon,
-              dotColor: EVENT_CONFIG.budget_alert.dotColor,
-              badgeClass: EVENT_CONFIG.budget_alert.badgeClass,
-            });
-          }
-        }
-
-        // ─── Upcoming Subscriptions ──────────────────────────────────
-        for (const sub of dashboard.upcomingSubscriptions) {
-          if (sub.daysUntilRenewal <= 7) {
-            const renewDate = new Date(sub.nextBillingDate);
-            events.push({
-              id: `sub-${sub.id}`,
-              type: 'subscription',
-              title: `${sub.name} Renewal`,
-              subtitle:
-                sub.daysUntilRenewal === 0
-                  ? 'Renewing Today!'
-                  : `Renews in ${sub.daysUntilRenewal} day${sub.daysUntilRenewal !== 1 ? 's' : ''}`,
-              amount: sub.amount,
-              amountSign: '-',
-              date: renewDate,
-              icon: EVENT_CONFIG.subscription.icon,
-              dotColor: EVENT_CONFIG.subscription.dotColor,
-              badgeClass: EVENT_CONFIG.subscription.badgeClass,
-            });
-          }
-        }
-
-        // Deduplicate by ID and sort newest first
-        const uniqueEvents = this.deduplicateEvents(events);
-        uniqueEvents.sort((a, b) => b.date.getTime() - a.date.getTime());
-
-        this.allEvents.set(uniqueEvents);
+  private fetch(reset: boolean): void {
+    const filter = this.activeFilter();
+    const entityType = filter === 'all' ? undefined : filter;
+    this.activityService.list({ page: this.page, limit: this.pageSize, entityType }).subscribe({
+      next: (res) => {
+        const mapped = res.items.map(e => this.toEvent(e));
+        this.allEvents.update(cur => (reset ? mapped : [...cur, ...mapped]));
+        this.total.set(res.pagination.total);
         this.isLoading.set(false);
+        this.isLoadingMore.set(false);
       },
       error: () => {
         this.isLoading.set(false);
+        this.isLoadingMore.set(false);
         this.toast.error('Failed to load activity feed');
       },
     });
   }
 
-  private deduplicateEvents(events: ActivityEvent[]): ActivityEvent[] {
-    const seen = new Set<string>();
-    return events.filter(e => {
-      if (seen.has(e.id)) return false;
-      seen.add(e.id);
-      return true;
-    });
-  }
-
-  private formatPaymentMethod(method: string): string {
-    const map: Record<string, string> = {
-      cash: 'Cash',
-      upi: 'UPI',
-      debit_card: 'Debit Card',
-      credit_card: 'Credit Card',
-      bank_transfer: 'Bank Transfer',
-      other: 'Other',
+  private toEvent(log: ActivityLog): ActivityEvent {
+    const typeMap: Record<string, ActivityEventType> = {
+      expense: 'expense', income: 'income', transfer: 'transfer', goal: 'goal_progress', budget: 'budget_alert',
     };
-    return map[method] ?? method;
-  }
-
-  private formatSource(source: string): string {
-    const map: Record<string, string> = {
-      salary: 'Salary',
-      freelance: 'Freelance',
-      business: 'Business',
-      investment: 'Investment',
-      dividends: 'Dividends',
-      rental: 'Rental',
-      side_hustle: 'Side Hustle',
-      consulting: 'Consulting',
-      commission: 'Commission',
-      bonus: 'Bonus',
-      royalties: 'Royalties',
-      gift: 'Gift',
-      tax_refund: 'Tax Refund',
-      cashback: 'Cashback',
-      other: 'Other',
+    const type = typeMap[log.entityType] ?? 'expense';
+    const verb = log.action === 'created' ? 'Added' : log.action === 'updated' ? 'Updated' : 'Removed';
+    const sign: '+' | '-' | '' = log.entityType === 'income' ? '+' : log.entityType === 'expense' ? '-' : '';
+    return {
+      id: log._id,
+      type,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      rawTitle: log.title,
+      title: `${verb} ${log.title}`,
+      subtitle: `${this.cap(log.entityType)} · ${log.action}`,
+      amount: log.amount ?? 0,
+      amountSign: sign,
+      date: new Date(log.createdAt),
+      icon: EVENT_CONFIG[type].icon,
     };
-    return map[source] ?? source;
   }
 }

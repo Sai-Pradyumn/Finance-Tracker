@@ -2,7 +2,9 @@ import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { RingProgressComponent } from '../../shared/components/ring-progress/ring-progress.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 import { environment } from '../../../environments/environment';
 
 interface FinancialScore {
@@ -19,7 +21,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
 @Component({
   selector: 'app-health',
   standalone: true,
-  imports: [RouterLink, ProgressBarComponent, TooltipDirective],
+  imports: [RouterLink, ProgressBarComponent, RingProgressComponent, TooltipDirective, ClickableDirective],
   template: `
     <div class="fh-page">
 
@@ -49,27 +51,12 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
 
         <!-- Hero score ring -->
         <div class="fh-hero" [style.--grade-color]="gradeColor()" [style.cursor]="'pointer'"
-          (click)="go('/analytics')" ftTip="Open deep analytics">
-          <div class="fh-ring-wrap">
-            <svg class="fh-ring" width="180" height="180" viewBox="0 0 180 180">
-              <!-- background track -->
-              <circle cx="90" cy="90" r="72" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="12"/>
-              <!-- score arc -->
-              <circle cx="90" cy="90" r="72" fill="none"
-                stroke="white"
-                stroke-width="12"
-                stroke-linecap="round"
-                [attr.stroke-dasharray]="circumference"
-                [attr.stroke-dashoffset]="dashOffset()"
-                transform="rotate(-90 90 90)"
-                style="transition: stroke-dashoffset 1s cubic-bezier(0.34,1,0.64,1);"
-              />
-            </svg>
-            <div class="fh-ring-inner">
-              <span class="fh-score-num">{{ score()!.score }}</span>
-              <span class="fh-score-sub">/ 100</span>
-            </div>
-          </div>
+          ftClickable (click)="go('/analytics')" ftTip="Open deep analytics" aria-label="Open deep analytics">
+          <app-ring-progress class="fh-ring-wrap" [value]="score()!.score" [size]="180" [stroke]="12"
+            color="#ffffff" trackColor="rgba(255,255,255,0.12)" label="Financial health score out of 100">
+            <span class="fh-score-num">{{ score()!.score }}</span>
+            <span class="fh-score-sub">/ 100</span>
+          </app-ring-progress>
           <div class="fh-hero-right">
             <div class="fh-grade-badge">
               Grade <strong>{{ score()!.grade }}</strong>
@@ -82,7 +69,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
         </div>
 
         <div class="fh-metrics">
-          <div class="fh-metric" style="cursor: pointer;" (click)="go('/income')" ftTip="See your income">
+          <div class="fh-metric" style="cursor: pointer;" ftClickable (click)="go('/income')" ftTip="See your income" aria-label="See your income">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">💰</span>
               <span class="fh-metric__name">Savings Rate</span>
@@ -92,7 +79,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Higher savings rate = higher score. Aim for 20%+.</p>
           </div>
 
-          <div class="fh-metric" style="cursor: pointer;" (click)="go('/budgets')" ftTip="Review your budgets">
+          <div class="fh-metric" style="cursor: pointer;" ftClickable (click)="go('/budgets')" ftTip="Review your budgets" aria-label="Review your budgets">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">🎯</span>
               <span class="fh-metric__name">Budget Adherence</span>
@@ -102,7 +89,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Points deducted for each budget overspent.</p>
           </div>
 
-          <div class="fh-metric" style="cursor: pointer;" (click)="go('/expenses')" ftTip="See your expenses">
+          <div class="fh-metric" style="cursor: pointer;" ftClickable (click)="go('/expenses')" ftTip="See your expenses" aria-label="See your expenses">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">📉</span>
               <span class="fh-metric__name">Expense Growth</span>
@@ -112,7 +99,7 @@ const GRADE_LABEL: Record<string, string> = { A:'Excellent', B:'Good', C:'Fair',
             <p class="fh-metric__desc">Month-over-month expense growth vs last month.</p>
           </div>
 
-          <div class="fh-metric" style="cursor: pointer;" (click)="go('/income')" ftTip="See your income history">
+          <div class="fh-metric" style="cursor: pointer;" ftClickable (click)="go('/income')" ftTip="See your income history" aria-label="See your income history">
             <div class="fh-metric__header">
               <span class="fh-metric__icon">📊</span>
               <span class="fh-metric__name">Income Stability</span>
@@ -231,8 +218,6 @@ export class HealthComponent implements OnInit {
   readonly score     = signal<FinancialScore | null>(null);
   readonly isLoading = signal(true);
 
-  readonly circumference = 2 * Math.PI * 72;
-
   /** Cross-link a score factor to the workspace that drives it. */
   go(route: string): void { this.router.navigate([route]); }
 
@@ -245,7 +230,6 @@ export class HealthComponent implements OnInit {
 
   gradeColor   = computed(() => GRADE_COLOR[this.score()?.grade ?? 'C'] ?? '#f59e0b');
   gradeLabel   = computed(() => GRADE_LABEL[this.score()?.grade ?? 'C'] ?? 'Fair');
-  dashOffset   = computed(() => this.circumference * (1 - (this.score()?.score ?? 0) / 100));
 
   barColor(pts: number, max: number): string {
     const pct = pts / max;

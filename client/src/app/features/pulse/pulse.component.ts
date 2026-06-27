@@ -13,6 +13,7 @@ import { applyListQuery, RawQuery } from '../../core/services/list-query.util';
 import { Expense, BudgetStatus, Subscription, DashboardAnalytics, ListResult, getCategoryById } from '../../shared/types/index';
 import { BannerHeroComponent, BannerKpi } from '../../shared/components/banner-hero/banner-hero.component';
 import { ProgressBarComponent } from '../../shared/components/progress-bar/progress-bar.component';
+import { ClickableDirective } from '../../shared/directives/clickable.directive';
 
 const DRILL_CONFIG = { dateField: 'date', amountField: 'amount', searchFields: ['title', 'subtitle'], sortable: ['amount', 'date'], defaultSort: 'date' };
 const DRILL_SORTS = [{ value: 'date', label: 'Date' }, { value: 'amount', label: 'Amount' }];
@@ -68,7 +69,7 @@ const CAT_ICONS: Record<string, string> = {
 @Component({
   selector: 'app-pulse',
   standalone: true,
-  imports: [CommonModule, RouterLink, BannerHeroComponent, ProgressBarComponent],
+  imports: [CommonModule, RouterLink, BannerHeroComponent, ProgressBarComponent, ClickableDirective],
   styles: [`
     .pu-eyebrow { font-size: 0.75rem; font-weight: 700; color: rgba(255,255,255,0.7); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 0.375rem; }
     .pu-state-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 2rem; letter-spacing: -0.03em; color: #fff; line-height: 1.15; }
@@ -156,8 +157,8 @@ const CAT_ICONS: Record<string, string> = {
         <!-- ══ METRICS ROW ══ -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger">
 
-          <div class="pu-metric-card" role="button" tabindex="0" style="cursor:pointer;"
-            (click)="openBurnDrill()" (keydown.enter)="openBurnDrill()">
+          <div class="pu-metric-card" ftClickable style="cursor:pointer;"
+            (click)="openBurnDrill()" aria-label="View money-burn transactions">
             <div class="pu-metric-lbl">Money Burn Speed →</div>
             <div class="pu-metric-val" [style.color]="velocityColor()">₹{{ dailyBurnRate() | number:'1.0-0' }}/day</div>
             <div style="font-size:0.75rem;font-weight:600;margin-top:0.25rem;" [style.color]="velocityColor()">{{ velocityLabel() }}</div>
@@ -289,8 +290,8 @@ const CAT_ICONS: Record<string, string> = {
             </p>
             <div class="space-y-3">
               @for (cat of frictionCategories(); track cat.name) {
-                <div class="pu-friction-row" role="button" tabindex="0"
-                  (click)="openCategoryDrill(cat.name)" (keydown.enter)="openCategoryDrill(cat.name)">
+                <div class="pu-friction-row" ftClickable
+                  (click)="openCategoryDrill(cat.name)" [attr.aria-label]="'View ' + cat.name.replace('_', ' ') + ' transactions'">
                   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
                     <div style="display:flex;align-items:center;gap:0.5rem;">
                       <span style="font-size:0.875rem;">{{ catIcon(cat.name) }}</span>
